@@ -4,7 +4,8 @@ import { rangeError, type Report } from '../domain/reports'
 import { validateAsset } from '../domain/assets'
 import { MSG, textLooksSecret, validateFile } from '../domain/attachments'
 import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
-import type { Priority, Status } from '../domain/types'
+import { groupNameError } from '../domain/people'
+import type { Priority, Role, Status } from '../domain/types'
 import type { FieldDef } from '../domain/catalog'
 import { isStaffRole, SORT_IDS, type ApprovalRow, type AssetRow, type AttachmentRow, type ArticleRow, type CatalogItem, type NotificationRow, type RequestRow, type TaskRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
 
@@ -178,6 +179,27 @@ export function liveRepo(sb0: SupabaseClient<any>, me: Me): Repo {
     },
     async assignAsset(id, userId) { const r = await sb.rpc('assign_asset', { p_asset: id, p_user: userId }); if (r.error) fail(r.error) },
     async returnAsset(id, to) { const r = await sb.rpc('return_asset', { p_asset: id, p_status: to }); if (r.error) fail(r.error) },
+    async team() {
+      const m = ok(await sb.from('memberships').select('user_id, role').eq('org_id', me.orgId).limit(500)) as any[]
+      const ids = m.map((x) => x.user_id as string)
+      const prof = ids.length ? ok(await sb.from('profiles').select('id, full_name, email').in('id', ids)) as any[] : []
+      const groups = ok(await sb.from('assignment_groups').select('id, name').eq('org_id', me.orgId).order('name')) as { id: string; name: string }[]
+      const gm = groups.length ? ok(await sb.from('group_members').select('group_id, user_id').in('group_id', groups.map((g) => g.id)).limit(2000)) as any[] : []
+      const by = new Map(prof.map((p) => [p.id as string, p]))
+      return { groups, people: m.map((x) => ({ id: x.user_id as string, name: by.get(x.user_id)?.full_name ?? '—', email: by.get(x.user_id)?.email ?? '', role: x.role as Role, groupIds: gm.filter((g) => g.user_id === x.user_id).map((g) => g.group_id as string) })).sort((a, b) => a.name.localeCompare(b.name)) }
+    },
+    async addMember(email, role) { const r = await sb.rpc('add_member', { p_org: me.orgId, p_email: email, p_role: role }); if (r.error) fail(r.error) },
+    async setMemberRole(id, role) { const r = await sb.rpc('set_member_role', { p_org: me.orgId, p_user: id, p_role: role }); if (r.error) fail(r.error) },
+    async removeMember(id) { const r = await sb.rpc('remove_member', { p_org: me.orgId, p_user: id }); if (r.error) fail(r.error) },
+    async saveGroup(id, name) {
+      const bad = groupNameError(name); if (bad) throw new Error(bad)
+      const r = id ? await sb.from('assignment_groups').update({ name }).eq('id', id).select('id') : await sb.from('assignment_groups').insert({ org_id: me.orgId, name }).select('id')
+      if (r.error) fail(r.error); if (!(r.data ?? []).length) throw new Error('Only administrators can change groups.')
+    },
+    async setGroupMember(groupId, userId, on) {
+      const r = on ? await sb.from('group_members').insert({ group_id: groupId, user_id: userId }) : await sb.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId)
+      if (r.error) fail(r.error)
+    },
     async people() {
       const d = ok(await sb.from('memberships').select('user_id').eq('org_id', me.orgId).limit(500)) as any[]
       const nm = await names(d.map((x) => x.user_id))

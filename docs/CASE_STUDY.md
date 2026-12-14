@@ -40,6 +40,7 @@ Writing tests against the first version of each layer, before fixing it, was the
 | **Attachments (Phase 3D)** | The review found that since the MVP any user who could see a ticket could insert any attachment row and upload any object under its folder, so rows and objects were unrelated (evidence: the three older hardening assertions that had to be rewritten). The new tests ran 8 failing against 0008, and the 6 tests about objects following their rows could not run at all. Fixed by a function that is the only way to create a row, plus storage policies that tie each object to its row. Honest limit: the Storage server's size and type limits cannot be reproduced in the test database; they are checked live, and passed. |
 | **Reports (Phase 3E)** | 12 of 12 new checks failed on 0009 (the function did not exist). The design decision was how to compute totals without bypassing row-level security: a plain view, a definer function or a materialized view would each have shown every user the whole organisation, so reports are one security-invoker function and the test asserts every total equals a plain select by the same person. A fixture mistake was the only other surprise: the seed's own tickets are dated today and polluted every count until the test cleared them. |
 | **Assets (Phase 3F)** | Earlier versions of this case study and the README claimed the asset tables were "locked against client writes". That was wrong, and nobody had tested it. Reading the policies showed the lock covered `asset_assignments` only: any agent could insert, update or **delete** any asset, a delete cascaded away the assignment history, status was free text, two people could hold one asset, and a holder kept read access after leaving the organisation. 12 of 13 new tests failed against 0010. Fixed by locking writes, a guard trigger, one open assignment per asset, and assign and return functions that check the caller's role in the asset's own organisation (the same NULL-role trap found in 3B). |
+| **People (Phase 4)** | A test that removed a person and counted what they could still read found that, in every earlier version, someone removed from the organisation kept their tickets, history, requests and notifications and could still reopen, cancel and start an upload, because the policies and three functions asked only "did I raise it?". The same review found administrators could write memberships directly (so a person could be removed while holding open work), requesters could be put in groups and so assigned tickets, and removing someone from a group hid tickets assigned to them. My own first version also let two administrators demote each other at the same instant, leaving nobody in charge; that needed a row lock the single-connection test engine cannot exercise. Review before the screen was built, not after. |
 | **Live smoke test** | Everything passed once the data existed. One failure was a bug in the check itself (it read a field that does not exist), fixed before reporting. |
 
 Mistakes in the tests themselves were also found and corrected, including a hand-derived London DST expectation (the engine was right, the arithmetic wrong) and a test helper that leaked the previous user's identity into "trusted" operations. Corrections are recorded in [CHANGELOG.md](../CHANGELOG.md) and [SECURITY.md](SECURITY.md).
@@ -48,9 +49,9 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 
 | | |
 |---|---|
-| Schema | 37 tables, 56 foreign keys, 60 RLS policies, 43 triggers; 11 migrations |
-| Tests | **355** unit and database tests: 105 unit (domain, SLA time zones, board rules, catalog validation, request lifecycle, demo store) and 250 database (bootstrap 5, assets 13, reports 12, attachments 14, notifications 19, fulfilment 30, catalog 49, security 40, SLA 34, hardening 22, isolation 7, throttling 5) |
-| Browser | 59 scenarios (20 from the brief, 11 UX, 6 catalog, 6 approvals, 5 notifications, 3 attachments, 4 reports, 4 assets) on Chromium, Firefox and WebKit, plus an axe-core scan of every main screen in two themes: **191 passed, 1 failed (the known flaky scenario 25)** against the production build with the Vercel headers and CSP; 9 live specs against a real project passed earlier (before the catalog) |
+| Schema | 37 tables, 56 foreign keys, 59 RLS policies, 45 triggers; 12 migrations |
+| Tests | **372** unit and database tests: 108 unit (domain, SLA time zones, board rules, catalog validation, request lifecycle, demo store) and 264 database (people 14, bootstrap 5, assets 13, reports 12, attachments 14, notifications 19, fulfilment 30, catalog 49, security 40, SLA 34, hardening 22, isolation 7, throttling 5) |
+| Browser | 63 scenarios (20 from the brief, 11 UX, 6 catalog, 6 approvals, 5 notifications, 3 attachments, 4 reports, 4 assets, 4 people) on Chromium, Firefox and WebKit, plus an axe-core scan of every main screen in two themes: **204 passed, 0 failed** against the production build (the dev run before it had 5 load timeouts that pass alone) with the Vercel headers and CSP; 9 live specs against a real project passed earlier (before the catalog) |
 | Live | 39 smoke checks against a Supabase dev project, all passed (15 incident and SLA checks, 12 service-catalog checks, 12 approval and fulfilment checks), including 10 concurrent creates with unique numbers and a verified running SLA scheduler |
 | Code | roughly 2,000 lines of TypeScript in `src/` (including unit tests), 730 lines of database tests, 530 lines of browser tests |
 
@@ -65,16 +66,16 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 
 ## 7. Next steps
 
-1. Deploy it and run the checklist in [DEPLOYMENT.md](DEPLOYMENT.md) against the real URL.
+1. Apply migration 0012 to the dev and live projects, run the live smoke test, then try uploads and the People screen on the deployed site under the production headers (uploads have never been tried there).
 2. Replace the denormalised `org_id` pattern with composite foreign keys.
-3. Run the database tests against a local Supabase stack (real `auth` and `storage`) in CI, plus a concurrency test.
-4. Build the service catalog and approvals on the same pattern: tests first, then triggers and policies.
+3. Run the database tests against a local Supabase stack (real `auth` and `storage`) in CI, plus concurrency tests (including two administrators changing each other at once).
+4. Invite people by email: a small server function holding the service key, which checks the caller is an administrator first. Not built; today a login is created in Supabase and then given a role in the People screen.
 5. Do a VoiceOver / NVDA pass on the board and dialogs.
 
 ## 8. Reproduce the evidence
 
 ```bash
-npm test                 # 355 tests
+npm test                 # 372 tests
 npm run e2e              # browser scenarios, 3 browsers
 npm run e2e:prod         # same suite against the production build + headers
 npm run erd              # regenerates docs/ERD.md from the migrations

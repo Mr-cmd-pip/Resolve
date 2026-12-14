@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { columnVisibilityFeature, createColumnHelper, rowSortingFeature, tableFeatures, useTable, type ColumnVisibilityState, type SortingState } from '@tanstack/react-table'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Kanban, Plus, Table2 } from 'lucide-react'
-import { ago, edgeClass, PriorityBadge, SlaChip, StatusBadge, urgency } from './bits'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Kanban, Plus, Search, Table2 } from 'lucide-react'
+import { ago, edgeClass, Person, PriorityBadge, SlaChip, StatusBadge, urgency } from './bits'
 import { Async, useAct, useDebounced } from './hooks'
 import { Board } from './Board'
 import { Modal } from './Dialog'
@@ -47,7 +47,8 @@ export function Queue({ open, mine, onNew, initial }: { open: (id: string) => vo
     helper.accessor((i) => i.status, { id: 'status', header: 'Status', cell: ({ row }) => <StatusBadge s={row.original.status} /> }),
     ...(staff ? [
       helper.display({ id: 'group', header: 'Group', cell: ({ row }) => row.original.groupName || '—' }),
-      helper.display({ id: 'assignee', header: 'Assignee', cell: ({ row }) => row.original.assigneeName }),
+      helper.display({ id: 'caller', header: 'Caller', cell: ({ row }) => <Person name={row.original.callerName} /> }),
+      helper.display({ id: 'assignee', header: 'Assignee', cell: ({ row }) => <Person name={row.original.assigneeName} /> }),
       helper.display({ id: 'sla', header: 'SLA', cell: ({ row }) => <span className="space-x-1">{row.original.resp && <SlaChip label="Resp" sla={row.original.resp} />}{row.original.res && <SlaChip label="Res" sla={row.original.res} />}</span> }),
     ] : []),
     helper.accessor((i) => i.createdAt, { id: 'createdAt', header: 'Opened', cell: ({ row }) => <span className="text-slate-600 dark:text-slate-400">{ago(row.original.createdAt, ctx.current.now)}</span> }),
@@ -64,7 +65,7 @@ export function Queue({ open, mine, onNew, initial }: { open: (id: string) => vo
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-semibold">{mine ? 'My tickets' : 'Incidents'}</h1>
+        <h1 className="text-xl font-semibold">{mine ? 'My tickets' : 'Incidents'}</h1>{list.data && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">{list.data.total}<span className="sr-only"> in total</span></span>}
         {mine && <button className="btn ml-auto" onClick={onNew}><Plus size={14} />Report an issue</button>}
         {staff && !mine && (
           <div role="group" aria-label="View mode" className="ml-auto flex gap-1">
@@ -74,7 +75,7 @@ export function Queue({ open, mine, onNew, initial }: { open: (id: string) => vo
         )}
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <div><label className="label" htmlFor="q">Search</label><input id="q" className="input" value={f.text ?? ''} onChange={(e) => set('text', e.target.value)} /></div>
+        <div><label className="label" htmlFor="q">Search</label><div className="relative"><Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" /><input id="q" className="input pl-8" value={f.text ?? ''} onChange={(e) => set('text', e.target.value)} /></div></div>
         <div><label className="label" htmlFor="st">Status</label><select id="st" className="input" value={f.status ?? ''} onChange={(e) => set('status', e.target.value)}><option value="">Any</option>{(['new', 'assigned', 'in_progress', 'on_hold', 'resolved', 'closed', 'cancelled'] as const).map((s) => <option key={s}>{s}</option>)}</select></div>
         {staff && <>
           <div><label className="label" htmlFor="pr">Priority</label><select id="pr" className="input" value={f.priority ?? ''} onChange={(e) => set('priority', e.target.value as Priority)}><option value="">Any</option>{['P1', 'P2', 'P3', 'P4', 'P5'].map((s) => <option key={s}>{s}</option>)}</select></div>
@@ -126,7 +127,7 @@ export function Queue({ open, mine, onNew, initial }: { open: (id: string) => vo
               </tbody>
             </table>
             <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-sm dark:border-slate-800">
-              <span aria-live="polite">{total === 0 ? '0 tickets' : `${page * size + 1}–${Math.min(total, page * size + rows.length)} of ${total}`}</span>
+              <span aria-live="polite">{total === 0 ? '0 tickets' : `${page * size + 1}–${Math.min(total, page * size + rows.length)} of ${total}`}<span className="ml-3 text-slate-600 dark:text-slate-400">Page {page + 1} of {Math.max(1, Math.ceil(total / size))}</span></span>
               <span className="flex gap-1"><button className="btn-ghost" aria-label="Previous page" disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={14} /></button>
                 <button className="btn-ghost" aria-label="Next page" disabled={(page + 1) * size >= total} onClick={() => setPage(page + 1)}><ChevronRight size={14} /></button></span>
             </div>

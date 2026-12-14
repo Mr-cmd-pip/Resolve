@@ -1,15 +1,61 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ago, edgeClass, PriorityBadge, SlaChip, urgency } from './bits'
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { ago, edgeClass, PCOLOR, PriorityBadge, SlaChip, urgency } from './bits'
 import { Async } from './hooks'
-import { useRepo, type Filters } from '../data/repo'
+import { useRepo, type Filters, type IncidentRow } from '../data/repo'
+import type { Priority } from '../domain/types'
 
-export function Dashboard({ open, drill, reports, assets }: { open: (id: string) => void; drill: (f: Filters) => void; reports: () => void; assets: () => void }) {
+const PRIOS: Priority[] = ['P1', 'P2', 'P3', 'P4', 'P5']
+const isoDay = (d: Date) => d.toISOString().slice(0, 10)
+
+/** Last 90 days. Compliance = resolved within the resolution target / resolved that had a target; tickets still open are not counted, and with none resolved there is no percentage. */
+function SlaPerformance({ active }: { active: IncidentRow[] }) {
+  const repo = useRepo()
+  const now = repo.now(), from = isoDay(new Date(now.getTime() - 89 * 86400000)), to = isoDay(now)
+  const q = useQuery({ queryKey: ['report', from, to, 'UTC'], queryFn: () => repo.report(from, to, 'UTC') })
+  const by = PRIOS.map((p) => ({ p, n: active.filter((i) => i.priority === p).length }))
+  const r = q.data
+  const met = r?.sla.resolution.met ?? 0, done = met + (r?.sla.resolution.breached ?? 0)
+  const pct = done ? Math.round((met / done) * 100) : null
+  return (
+    <section className="card p-4" aria-label="SLA performance">
+      <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold">SLA performance</h2><span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-400">Last 90 days</span></div>
+      <div className="grid gap-6 md:grid-cols-2">
+        <div>
+          {q.isError ? <p className="text-sm text-red-700 dark:text-red-300" role="alert">Could not load SLA figures.</p> : !r ? <p className="text-sm text-slate-600 dark:text-slate-400">Loading…</p> : <dl className="space-y-2.5 text-sm">
+            <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-400">Incidents raised</dt><dd className="font-semibold tabular-nums">{r.volume.reduce((s, v) => s + v.created, 0)}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-400">Resolved within SLA</dt><dd className="font-semibold tabular-nums">{met}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-400">Resolved past SLA</dt><dd className="font-semibold tabular-nums">{r.sla.resolution.breached}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-400">SLA compliance</dt><dd className="font-semibold tabular-nums">{pct === null ? '—' : `${pct}%`}</dd></div>
+          </dl>}
+          {r && <div className="mt-2.5 space-y-2.5">
+            <div role="meter" aria-label="SLA compliance" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? 0} aria-valuetext={pct === null ? 'No resolved incidents with a target yet' : `${pct}%`} className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${pct ?? 0}%` }} /></div>
+            {pct === null && <p className="text-xs text-slate-600 dark:text-slate-400">No resolved incident in this period had a resolution target, so there is nothing to measure yet.</p>}
+          </div>}
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="relative size-32 shrink-0" role="img" aria-label={`${active.length} open incidents, split by priority in the list beside it`}>
+            <ResponsiveContainer><PieChart accessibilityLayer={false}><Pie data={active.length ? by : [{ p: 'none', n: 1 }]} dataKey="n" innerRadius={42} outerRadius={60} stroke="none" isAnimationActive={false}>
+              {(active.length ? by : [{ p: 'none', n: 1 }]).map((x) => <Cell key={x.p} fill={active.length ? PCOLOR[x.p as Priority] : '#d6ddda'} />)}</Pie></PieChart></ResponsiveContainer>
+            <div className="absolute inset-0 grid place-items-center text-xl font-semibold tabular-nums">{active.length}</div>
+          </div>
+          <div className="min-w-0 flex-1 text-sm"><h3 className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400">Open now, by priority</h3>
+            <ul className="space-y-1.5">{by.map(({ p, n }) => (
+              <li key={p} className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-full" style={{ background: PCOLOR[p] }} /><span className="w-7 font-medium">{p}</span>
+                <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded bg-slate-200 dark:bg-slate-700"><span className="block h-full rounded" style={{ width: `${active.length ? (n / active.length) * 100 : 0}%`, background: PCOLOR[p] }} /></span>
+                <span className="w-16 text-right tabular-nums">{n}{active.length ? <span className="text-slate-600 dark:text-slate-400"> · {Math.round((n / active.length) * 100)}%</span> : null}</span></li>))}</ul>
+          </div>
+        </div>
+      </div>
+    </section>)
+}
+
+export function Dashboard({ open, drill, reports, assets, people }: { open: (id: string) => void; drill: (f: Filters) => void; reports: () => void; assets: () => void; people: () => void }) {
   const repo = useRepo()
   const q = useQuery({ queryKey: ['dashboard'], queryFn: () => repo.dashboard(), refetchInterval: repo.mode === 'live' ? 30_000 : false })
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">Service desk</h1><button className="btn-ghost ml-auto" onClick={assets}>Assets</button><button className="btn-ghost" onClick={reports}>Reports</button></div>
+      <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">Service desk</h1><button className="btn-ghost ml-auto" onClick={assets}>Assets</button>{(repo.me.role === 'admin' || repo.me.role === 'group_manager') && <button className="btn-ghost" onClick={people}>People</button>}<button className="btn-ghost" onClick={reports}>Reports</button></div>
       <Async q={q} skeleton={6}>{(d) => {
         const a = d.active
         const next = [...a].sort((x, y) => { const ux = urgency(x), uy = urgency(y); return uy.rank - ux.rank || uy.used - ux.used || x.priority.localeCompare(y.priority) }).slice(0, 6)
@@ -40,6 +86,7 @@ export function Dashboard({ open, drill, reports, assets }: { open: (id: string)
                 : <div key={l} className="px-4 py-3">{body}</div>
             })}
           </div>
+          <SlaPerformance active={a} />
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="card p-4" aria-label="Agent workload">
               <h2 className="mb-2 text-sm font-semibold">Agent workload (open assigned)</h2>

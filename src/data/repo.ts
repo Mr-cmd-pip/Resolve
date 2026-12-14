@@ -3,6 +3,8 @@ import type { Level, Priority, Role, Status } from '../domain/types'
 import type { SlaState } from '../domain/sla'
 import type { FieldDef, RequestDetail } from '../domain/catalog'
 
+export type PersonRow = { id: string; name: string; email: string; role: Role; groupIds: string[] }
+export type TeamView = { people: PersonRow[]; groups: { id: string; name: string }[] }
 export type Me = { id: string; name: string; email: string; role: Role; orgId: string; groupIds: string[] }
 export const isStaffRole = (r: Role) => r === 'agent' || r === 'group_manager' || r === 'admin'
 export type Filters = { text?: string; status?: Status; priority?: Priority; group?: string; unassigned?: boolean; mine?: boolean }
@@ -69,6 +71,18 @@ export interface Repo {
   saveAsset(id: string | null, f: AssetForm): Promise<void>
   assignAsset(id: string, userId: string): Promise<void>
   returnAsset(id: string, to: 'in_stock' | 'in_repair'): Promise<void>
+  /** Administrators (and group managers, read only): everyone in the organisation, with their role and groups. */
+  team(): Promise<TeamView>
+  /** Administrators only. Gives an existing account that belongs to no organisation a role here; any other case says "That person is not available". */
+  addMember(email: string, role: Role): Promise<void>
+  /** Administrators only. Not your own. Moving someone to a non-staff role also removes them from their groups, and is refused while they hold open work. */
+  setMemberRole(userId: string, role: Role): Promise<void>
+  /** Administrators only. Not yourself, and refused while they hold open work. Their tickets stay; they lose access. */
+  removeMember(userId: string): Promise<void>
+  /** Administrators only. Names are checked like asset names. */
+  saveGroup(id: string | null, name: string): Promise<void>
+  /** Administrators and group managers. Only agents, group managers and administrators can be members. */
+  setGroupMember(groupId: string, userId: string, on: boolean): Promise<void>
   /** Staff: members of the organisation, for choosing an assignee. */
   people(): Promise<{ id: string; name: string }[]>
   /** Staff only. Computed by the database under the caller's own visibility (an agent's numbers cover the tickets they can see, not the organisation). Calendar hours; days bucketed in `tz`. */

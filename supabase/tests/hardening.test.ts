@@ -8,7 +8,7 @@ const inc = (like: string) => one(`select * from incidents where short_descripti
 beforeAll(async () => { db = await makeDb(process.env.UP_TO ? { upTo: process.env.UP_TO } : {}) })
 
 describe('function & table exposure', () => {
-  const ALLOWED = ['auth_role', 'can_see_profile', 'in_group', 'is_staff', 'reopen_incident', 'safe_uuid', 'submit_request', 'decide_approval', 'set_task_status', 'cancel_request', 'begin_attachment', 'report_summary', 'assign_asset', 'return_asset', 'sla_valid_hours', 'sla_valid_tz', 'sla_valid_window', 'valid_transition']
+  const ALLOWED = ['auth_role', 'can_see_profile', 'in_group', 'is_staff', 'reopen_incident', 'safe_uuid', 'submit_request', 'decide_approval', 'set_task_status', 'cancel_request', 'begin_attachment', 'report_summary', 'assign_asset', 'return_asset', 'add_member', 'set_member_role', 'remove_member', 'sla_valid_hours', 'sla_valid_tz', 'sla_valid_window', 'valid_transition']
   it('clients can execute only the whitelisted functions; anon none', async () => {
     const authd = (await admin(db, `select p.proname n from pg_proc p where p.pronamespace='public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute') order by 1`)).map((r) => r.n)
     expect(authd.filter((n) => !ALLOWED.includes(n))).toEqual([])
@@ -113,8 +113,8 @@ describe('auditing of privileged changes', () => {
   it('role grants and policy/config changes are audited with the actor', async () => {
     const id = '99999999-0000-0000-0000-0000000000aa'
     await admin(db, `insert into auth.users (id,email) values ($1,'new.hire@example.test')`, [id])
-    await q(db, U.alex, `insert into memberships (org_id,user_id,role) values ($1,$2,'requester')`, [ORG_A, id])
-    await q(db, U.alex, `update memberships set role='agent' where user_id=$1 and org_id=$2`, [id, ORG_A])
+    await q(db, U.alex, `select add_member($1,'new.hire@example.test','requester')`, [ORG_A]) // 0012: the functions are the only way in
+    await q(db, U.alex, `select set_member_role($1,$2,'agent')`, [ORG_A, id])
     const a = await admin(db, `select action, actor_id, detail from audit_logs where entity='memberships' and detail->'new'->>'user_id'=$1 order by id`, [id])
     expect(a.map((x) => x.action)).toEqual(['memberships.insert', 'memberships.update']); expect(a.every((x) => x.actor_id === U.alex)).toBe(true)
     expect(a[1].detail.old.role).toBe('requester'); expect(a[1].detail.new.role).toBe('agent')

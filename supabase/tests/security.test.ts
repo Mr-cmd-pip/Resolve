@@ -126,14 +126,15 @@ describe('sign-up safety', () => {
 
 describe('privilege escalation', () => {
   it('users cannot change or create memberships', async () => {
-    await q(db, U.emma, `update memberships set role='admin' where user_id=$1`, [U.emma])
+    expect(await code(q(db, U.emma, `update memberships set role='admin' where user_id=$1`, [U.emma]))).toBe('42501') // 0012: no direct writes at all (before, row-level security hid the row and nothing happened)
     expect((await admin(db, `select role from memberships where user_id=$1`, [U.emma]))[0].role).toBe('requester')
     expect(await code(q(db, U.emma, `insert into memberships (org_id,user_id,role) values ($1,$2,'admin')`, [ORG_B, U.emma]))).toBeTruthy()
-    await q(db, U.ben, `update memberships set role='admin' where user_id=$1`, [U.ben])
+    expect(await code(q(db, U.ben, `update memberships set role='admin' where user_id=$1`, [U.ben]))).toBe('42501')
     expect((await admin(db, `select role from memberships where user_id=$1`, [U.ben]))[0].role).toBe('agent')
   })
   it("an admin cannot touch another organisation's memberships", async () => {
-    await q(db, U.alex, `update memberships set role='requester' where user_id=$1`, [U.bob])
+    expect(await code(q(db, U.alex, `update memberships set role='requester' where user_id=$1`, [U.bob]))).toBe('42501')
+    expect(await code(q(db, U.alex, `select set_member_role($1,$2,'requester')`, [ORG_B, U.bob]))).toBe('42501') // the function refuses too
     expect((await admin(db, `select role from memberships where user_id=$1`, [U.bob]))[0].role).toBe('admin')
   })
   it('no one can TRUNCATE tables (bypasses RLS)', async () => {

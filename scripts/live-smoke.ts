@@ -215,4 +215,29 @@ else {
     }
   }
 }
+// ---- Phase 4 people and groups (needs migration 0012). Changes no one's role and removes no one; it creates one SMOKE group and deletes it again. ----
+{
+  const alexP = await as('alex'), anaP = await as('ana'), gwenP = await as('gwen'), emmaP = await as('emma'), rajP = await as('raj'), zedP = await as('zed')
+  const org = alexP.me.orgId
+  const probe = await alexP.sb.rpc('set_member_role', { p_org: org, p_user: '00000000-0000-0000-0000-00000000dead', p_role: 'agent' })
+  if (probe.error && /set_member_role/.test(probe.error.message) && probe.error.code !== 'P0002') console.log('SKIP  people checks: apply supabase/apply-0012.sql first', probe.error.code)
+  else {
+    const safe = async (name: string, fn: () => Promise<boolean | [boolean, string]>) => { try { const r = await fn(); const [ok, x] = Array.isArray(r) ? r : [r, '']; check(name, ok, x) } catch (e) { check(name, false, `threw: ${(e as Error).message}`) } }
+    const code = async (r: PromiseLike<{ error: { code?: string; message: string } | null }>) => (await r).error
+    await safe('an agent, a group manager and a requester cannot add people (42501)', async () => { const c = await Promise.all([anaP, gwenP, emmaP].map(async (u) => (await code(u.sb.rpc('add_member', { p_org: org, p_email: 'nobody@example.invalid', p_role: 'agent' })))?.code)); return [c.every((x) => x === '42501'), c.join(',')] })
+    await safe('a requester cannot change a role or remove someone (42501)', async () => { const a = await code(emmaP.sb.rpc('set_member_role', { p_org: org, p_user: rajP.me.id, p_role: 'agent' })), b = await code(emmaP.sb.rpc('remove_member', { p_org: org, p_user: rajP.me.id })); return [a?.code === '42501' && b?.code === '42501', `${a?.code},${b?.code}`] })
+    await safe('an administrator cannot change their own role or remove themselves (22023)', async () => { const a = await code(alexP.sb.rpc('set_member_role', { p_org: org, p_user: alexP.me.id, p_role: 'agent' })), b = await code(alexP.sb.rpc('remove_member', { p_org: org, p_user: alexP.me.id })); return [a?.code === '22023' && b?.code === '22023', `${a?.message} | ${b?.message}`] })
+    await safe('another organisation\'s administrator-level call is refused (42501)', async () => { const e = await code(alexP.sb.rpc('set_member_role', { p_org: zedP.me.orgId, p_user: zedP.me.id, p_role: 'agent' })); return [e?.code === '42501', e?.code ?? 'no error'] })
+    await safe('an unknown email and an existing member are refused in the same words (P0002)', async () => { const a = await code(alexP.sb.rpc('add_member', { p_org: org, p_email: 'nobody@example.invalid', p_role: 'agent' })), b = await code(alexP.sb.rpc('add_member', { p_org: org, p_email: emmaP.me.email, p_role: 'agent' })); return [a?.code === 'P0002' && a.message === b?.message, `${a?.message} | ${b?.message}`] })
+    await safe('memberships cannot be written directly, even by an administrator', async () => { const e = await alexP.sb.from('memberships').update({ role: 'admin' }).eq('user_id', emmaP.me.id).select('user_id'); return [!!e.error || (e.data ?? []).length === 0, e.error?.code ?? 'no rows changed'] })
+    const gname = `SMOKE group ${Date.now()}`
+    await safe('an administrator creates and renames a group; an agent cannot', async () => { await alexP.saveGroup(null, gname); const g = (await alexP.team()).groups.find((x) => x.name === gname); if (!g) return [false, 'not created']; const bad = await rejects(anaP.saveGroup(g.id, 'hijacked')); await alexP.saveGroup(g.id, gname + ' renamed'); return [!!bad && (await alexP.team()).groups.some((x) => x.name === gname + ' renamed'), bad ?? 'no error'] })
+    const g = (await alexP.team()).groups.find((x) => x.name.startsWith(gname))
+    if (g) {
+      await safe('a credential in a group name and a duplicate name are refused', async () => { const a = await rejects(alexP.saveGroup(null, 'password: hunter2')), b = await rejects(alexP.saveGroup(null, g.name)); return [/passwords/i.test(a ?? '') && !!b, `${a} | ${b}`] })
+      await safe('a requester cannot be put in a group, an agent can and can be taken out again', async () => { const a = await rejects(alexP.setGroupMember(g.id, emmaP.me.id, true)); await alexP.setGroupMember(g.id, anaP.me.id, true); const inn = (await alexP.team()).people.find((p) => p.id === anaP.me.id)?.groupIds.includes(g.id); await alexP.setGroupMember(g.id, anaP.me.id, false); const out = !(await alexP.team()).people.find((p) => p.id === anaP.me.id)?.groupIds.includes(g.id); return [/Only agents/.test(a ?? '') && !!inn && out, `${a} in=${inn} out=${out}`] })
+      await safe('the SMOKE group is deleted again', async () => { const d = await alexP.sb.from('assignment_groups').delete().eq('id', g.id).select('id'); return [!d.error && (d.data ?? []).length === 1, d.error?.message ?? ''] })
+    }
+  }
+}
 console.log(failed ? `\n${failed} FAILED` : '\nAll live checks passed'); process.exit(failed ? 1 : 0)

@@ -28,15 +28,15 @@ An IT service management app (incidents, assignment groups, SLA clocks, knowledg
 npm install
 npm run dev          # http://localhost:5173 : choose "Open the demo", no setup needed
 ```
-Live mode needs a Supabase project: copy `.env.example` to `.env.local`, apply `supabase/migrations/0001`–`0011`, `seed.sql` and optionally `seed-catalog.sql`, create users with `scripts/seed-users.ts` (details in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/DATABASE.md](docs/DATABASE.md)). Turn **off** public sign-ups in the Supabase dashboard.
+Live mode needs a Supabase project: copy `.env.example` to `.env.local`, apply `supabase/migrations/0001`–`0012`, `seed.sql` and optionally `seed-catalog.sql`, create users with `scripts/seed-users.ts` (details in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/DATABASE.md](docs/DATABASE.md)). Turn **off** public sign-ups in the Supabase dashboard.
 
 ## Verification (what was actually run)
 | | |
 |---|---|
-| `npm test` | **355** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
-| `npm run e2e` | 59 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
-| `npm run e2e:prod` | the same suite against the production build behind the Vercel headers/CSP (191 passed (scenario 25, a known flake, failed in the last run)) |
-| `scripts/live-smoke.ts` | 59 checks against a real Supabase dev project (all pass, including notifications and the real Storage server): all passed, including 10 parallel creates, the running SLA scheduler, 12 service-catalog checks and 12 approval/fulfilment checks (migrations through 0007 applied there), among them a concurrent approve/reject race |
+| `npm test` | **372** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
+| `npm run e2e` | 63 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
+| `npm run e2e:prod` | the same suite against the production build behind the Vercel headers/CSP (204 passed, 0 failed in the last run; scenario 25 is a known flake and passed that time) |
+| `scripts/live-smoke.ts` | 59 checks against a real Supabase dev project (all passed when run; that project has since been deleted, so they cannot currently be rerun; all pass, including notifications and the real Storage server): all passed, including 10 parallel creates, the running SLA scheduler, 12 service-catalog checks and 12 approval/fulfilment checks (migrations through 0007 applied there), among them a concurrent approve/reject race |
 
 Limits: the database tests use PGlite with stubbed `auth`/`storage`, not Supabase itself; accessibility has had an automated scan but no screen-reader session; nothing has been deployed to Vercel yet. See [docs/TESTING.md](docs/TESTING.md).
 

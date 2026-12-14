@@ -18,6 +18,7 @@ td, th, .tabular { font-variant-numeric: tabular-nums; }
   .btn-ghost { @apply inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800; }
   .input { @apply w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900; }
   .label { @apply mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400; }
+  thead { @apply bg-slate-100/70 dark:bg-slate-800/40; }
   th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400; }
   td { @apply px-3 py-2 text-sm; }
 }

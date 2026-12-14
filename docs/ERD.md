@@ -2,7 +2,7 @@
 
 > **Generated** by `npm run erd` from the migrations in `supabase/migrations/` (applied to PostgreSQL in PGlite, then read from the system catalogs). Do not edit by hand; re-run after a migration.
 
-**37 tables · 56 foreign keys · 60 RLS policies · 43 triggers** (public schema). `profiles.id` also references Supabase's `auth.users`, which is outside this schema.
+**37 tables · 56 foreign keys · 59 RLS policies · 45 triggers** (public schema). `profiles.id` also references Supabase's `auth.users`, which is outside this schema.
 
 Notation: `}o--||` many-to-one, `}o--o|` many-to-one with the FK nullable, `|o--||` one-to-one. PK/FK marks key columns. Entities shown without columns are neighbours from another group.
 
@@ -61,10 +61,10 @@ erDiagram
 |---|---|---|
 | `organizations` | 1 | 0 |
 | `profiles` | 1 | 0 |
-| `memberships` | 2 | 1 |
+| `memberships` | 1 | 1 |
 | `departments` | 2 | 0 |
-| `assignment_groups` | 2 | 1 |
-| `group_members` | 2 | 2 |
+| `assignment_groups` | 2 | 2 |
+| `group_members` | 2 | 3 |
 
 ## Incident management
 ![Incident management](erd/incident-management.png)

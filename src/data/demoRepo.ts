@@ -57,6 +57,12 @@ export function demoRepo(userId: string): Repo {
     saveAsset: async (id, f) => { const bad = validateAsset(f); if (bad) throw new Error(bad); S.saveAsset(u, id, { ...f, warranty: f.warrantyUntil }) },
     assignAsset: async (id, to) => S.assignAsset(u, id, to),
     returnAsset: async (id, st) => S.returnAsset(u, id, st),
+    team: async () => S.teamFor(u),
+    addMember: async (email, role) => S.addMember(u, email, role),
+    setMemberRole: async (id, role) => S.setMemberRole(u, id, role),
+    removeMember: async (id) => S.removeMember(u, id),
+    saveGroup: async (id, name) => S.saveGroup(u, id, name),
+    setGroupMember: async (g, id, on) => S.setGroupMember(u, g, id, on),
     people: async () => S.snapshotDB().users.filter((x) => x.org === u.org).map((x) => ({ id: x.id, name: x.name })).sort((a, b) => a.name.localeCompare(b.name)),
     report: async (from, to, tz) => {
       const bad = rangeError(from, to, tz); if (bad) throw new Error(bad)

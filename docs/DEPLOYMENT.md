@@ -7,7 +7,8 @@ Resolve is a static single-page app (Vite build in `dist/`) that talks to Supaba
 | | |
 |---|---|
 | Verified here | Production build; `vercel.json` headers and SPA rewrite served by `scripts/serve-dist.mjs`; the full browser suite (159 tests, 3 browsers) and the live specs against that build under the CSP; no secret key or JWT in the bundle |
-| Verified live (dev Supabase project) | Migrations `0001`–`0011` applied; `scripts/live-smoke.ts` passed 77 of 77 (policies, throttles, Storage limits and cross-user reads, reports, assets). Attachment uploads and downloads were exercised by that script against the real Storage server, **not through the deployed site** |
+| Verified live (dev Supabase project, **since deleted**) | Migrations `0001`–`0011` applied; `scripts/live-smoke.ts` passed 77 of 77 when it was run. The dev project was deleted to free a project slot on the free tier, so these results cannot be reproduced; the smoke test needs a project with the seeded demo users (policies, throttles, Storage limits and cross-user reads, reports, assets). Attachment uploads and downloads were exercised by that script against the real Storage server, **not through the deployed site** |
+| Applied to the live project | Migration `0012_people.sql` (People screen). Passes its 14 database tests in the test engine. It was applied directly to the live project (`fdwbqkkawglddngjusrn`) with no staging run, and a read-only check afterwards confirmed it complete: the six new functions, both triggers, no direct write grants on `memberships`, the membership checks on the incident and request policies and `cancel_request`, and `reopen_incident` with a pinned search path. A second paste failed on its first line (the policy was already dropped) and changed nothing. The 10 People checks in `scripts/live-smoke.ts` have **never been run** (they need the seeded demo users) |
 | Deployed (option A, demo mode) | Vercel project `resolve`, linked to the GitHub repo, no environment variables, built from `Phase 3E-3F: reports and assets`. The production domain answers publicly (HTTP 200) with the CSP and the other security headers; the `*.vercel.app` aliases are behind Vercel SSO protection and ask a visitor to log in. A real browser run against the public URL created a ticket, reloaded (back to the persona picker, data kept in the browser) and showed no console, CSP or network errors |
 | Deployed (option B, live mode) | Separate Vercel project `resolve-live` (same repo, `VITE_SUPABASE_URL` and the publishable key set for Production only), built from `Fresh-project setup for the live version`, public at `resolve-live.vercel.app`. A browser run as an anonymous visitor showed the real sign-in form, refused a wrong password with a generic message, and the server refused self sign-up (HTTP 422); the built bundle contains the project URL and publishable key and no secret-key-shaped string; no CSP violations. **Not yet verified:** a real sign-in, ticket creation, and an attachment upload and download under the production CSP, because those need your credentials |
 | **Not done** | Attachment upload/download under the production CSP, reports and assets on the live site, custom domain, uptime monitoring, error reporting |
@@ -26,7 +27,7 @@ Do A first. It needs no Supabase work at all, and a public link can't reach your
 
 ## 1. Prepare Supabase
 
-1. Apply migrations `0001`–`0011` in order, plus `seed.sql` and `seed-catalog.sql` for a demo project only. Each later migration ships as a bundle, `supabase/apply-00NN.sql`: `pbcopy < supabase/apply-00NN.sql`, paste into the SQL editor, run. The dev project has all eleven applied and the live smoke test (`scripts/live-smoke.ts`) passed 77 of 77 against it. Before `0011` on any project that already has asset rows, run this read-only pre-check in the SQL editor:
+1. Apply migrations `0001`–`0012` in order, plus `seed.sql` and `seed-catalog.sql` for a demo project only. Each later migration ships as a bundle, `supabase/apply-00NN.sql`: `pbcopy < supabase/apply-00NN.sql`, paste into the SQL editor, run. The dev project has all eleven applied and the live smoke test (`scripts/live-smoke.ts`) passed 77 of 77 against it. Before `0011` on any project that already has asset rows, run this read-only pre-check in the SQL editor:
 
    ```sql
    select (select count(*) from assets) assets, (select count(*) from asset_assignments) assignments,
@@ -43,6 +44,23 @@ Do A first. It needs no Supabase work at all, and a public link can't reach your
    Password-reset emails link back to the page's own origin; an address that is not listed here is rejected, which looks like a "reset link goes to localhost" bug.
 4. **Database → Extensions:** `pg_cron` enabled (SLA breach detection depends on it; see `docs/SLA.md`).
 5. **Production data:** do not run `seed.sql` or `seed-users.ts` on a production project. They create fictional organisations and users that share a password.
+
+## 1b. Applying migration 0012 (People) to an existing project
+
+Do this for **each** project that already has the earlier migrations. Applying it a second time fails on its first line ("policy ... does not exist") and changes nothing; if you see that, check with the query below instead of retrying. **Apply it before deploying code that shows the People button.**
+
+1. **Read-only pre-check** (SQL editor). The new rule keeps non-staff people out of groups; places that already break it are not removed, only counted:
+   ```sql
+   select count(*) as non_staff_in_groups
+   from group_members gm
+   join assignment_groups g on g.id = gm.group_id
+   join memberships m on m.org_id = g.org_id and m.user_id = gm.user_id
+   where m.role not in ('agent', 'group_manager', 'admin');
+   ```
+   Expect 0. If it is not, those people stay in their groups but cannot be added to another.
+2. `pbcopy < supabase/apply-0012.sql`, paste into the SQL editor, run, and confirm the destructive-operations warning (it drops two policies and revokes write access to `memberships`: that is the point).
+3. If you have a scratch project with the seeded demo users, run `scripts/live-smoke.ts` there, never on a project holding real data (you run it yourself, with your own demo password: `DEMO_PASSWORD="$(pbpaste)" npx tsx --env-file=.env.local scripts/live-smoke.ts`). The expected total is 87 (77 before plus 10 for people); read the new people lines. It creates one SMOKE group and deletes it again, changes nobody's role and removes nobody.
+4. Push the code last. A fresh project does not need this step: `setup-3-files-reports-assets.sql` already includes 0012.
 
 ## 2. The code is on GitHub
 
@@ -106,7 +124,7 @@ Use a **new** Supabase project, not the dev one (it holds `SMOKE` tickets and sh
 8. **Redeploy** (Deployments → ⋯ → Redeploy; the variables are read at build time).
 9. **Authentication → URL Configuration:** Site URL = the URL of whichever Vercel project got the variables in step 7; Redirect URLs = that URL plus `/**`, and `http://localhost:5173/**`.
 10. **Verify by hand** (`scripts/live-smoke.ts` can't run here: it signs in as the seeded demo users, which you must not create on this project). First, in the SQL editor, `select jobname, schedule, active from cron.job;` must list `resolve-sla-tick` (if it is empty, `pg_cron` was not enabled before part 1; enable it under Database → Extensions, then run `create extension if not exists pg_cron; select cron.schedule('resolve-sla-tick', '* * * * *', 'select public.sla_tick()');`, which is exactly what the end of migration 0004 does). Then, with the Option B items in section 4: sign in, create a ticket, attach a PNG and download it again with the console open (the first time uploads meet the production CSP), open Reports and Assets, and use "Forgot password" (Supabase's built-in email sender is rate-limited to a few messages an hour; add your own SMTP under Authentication → Emails if you need more).
-11. **Add people and groups** (the app can edit catalog items, but has no screen for people or groups). Create each person under Authentication → Users, then in the SQL editor, **in this order** (a group row is refused for someone with no membership):
+11. **Add people and groups.** In Resolve, open the dashboard and choose **People** (administrators; group managers can look and change group places). Create each person's sign-in first under Authentication → Users (the app cannot create a login: that needs the secret key, which must never be in the browser), then **Add person** with the same email and a role. Role changes are saved with their own button. A person who still holds open incidents, assets or unanswered approvals cannot be demoted or removed until those are reassigned or returned. Only agents, group managers and administrators can join a group. **Fallback in the SQL editor** (the same rules apply; this SQL is tested as written, in this order, because a group row is refused for someone with no membership):
     ```sql
     insert into memberships (org_id, user_id, role)
     select o.id, u.id, 'agent' from organizations o, auth.users u where o.name = 'YOUR ORG' and u.email = 'person@example.com';  -- role: requester | agent | group_manager | admin | knowledge_manager

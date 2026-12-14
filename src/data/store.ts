@@ -10,6 +10,7 @@ import { incidentSla, DEFAULT_CAL } from '../domain/incidentSla'
 import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
 import { runWorkflows, type WfRule } from '../domain/workflow'
 import { validateAnswers, snapshot, type FieldDef, type RequestDetail } from '../domain/catalog'
+import { groupNameError, holdsMessage, isStaff as isStaffRole, MSG } from '../domain/people'
 import { seedItems } from './demoCatalog'
 import { canRequestTransition, canTaskTransition, CANCELLABLE, NO_APPROVER, canStillDecide, pickApprovers, type TaskStatus } from '../domain/requestLifecycle'
 import type { Level, Priority, Role, Status } from '../domain/types'
@@ -34,7 +35,7 @@ export type Assign = { id: string; asset: string; user: string; from: string; to
 export type Att = { id: string; incident: string; org: string; name: string; mime: string; size: number; by: string; at: string }
 export type Appr = { id: string; request: string; org: string; approver: string; decision: 'pending' | 'approved' | 'rejected' | 'withdrawn'; reason?: string; at: string }
 export type Task = { id: string; request: string; org: string; title: string; groupId: string | null; status: TaskStatus }
-type DB = { assets: Asset[]; assignments: Assign[]; attachments: Att[]; notifications: Note[]; approvals: Appr[]; tasks: Task[]; items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
+type DB = { waiting: { id: string; name: string; email: string }[]; assets: Asset[]; assignments: Assign[]; attachments: Att[]; notifications: Note[]; approvals: Appr[]; tasks: Task[]; items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
 
 export const CATEGORIES = ['Network', 'Hardware', 'Software', 'Email', 'Access', 'Security']
 export const RULES: WfRule[] = [
@@ -81,7 +82,7 @@ function seed(): DB {
   ]
   const history: History[] = incidents.map((i) => ({ incident: i.id, from: null, to: 'new', actor: i.caller, at: i.createdAt }))
   return {
-    assets: seedAssets(), assignments: [{ id: 'as-1', asset: 'ast-1', user: 'emma', from: '2026-11-02T09:00:00.000Z', to: null }], attachments: [], notifications: [], approvals: [], tasks: [], items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
+    waiting: seedWaiting(), assets: seedAssets(), assignments: [{ id: 'as-1', asset: 'ast-1', user: 'emma', from: '2026-11-02T09:00:00.000Z', to: null }], attachments: [], notifications: [], approvals: [], tasks: [], items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
     comments: [
       { id: 'c1', incident: 'inc-1', author: 'ben', body: 'Seeing packet loss on the gateway. Can you tell me which VPN client version you run?', at: t(28), internal: false },
       { id: 'c2', incident: 'inc-1', author: 'ben', body: 'Gateway firmware is two versions behind; schedule an upgrade window.', at: t(27), internal: true },
@@ -97,7 +98,7 @@ function seed(): DB {
 }
 
 const KEY = 'resolve-demo-v1'
-let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; d.approvals ??= []; d.tasks ??= []; d.notifications ??= []; d.attachments ??= []; d.assets ??= seedAssets(); d.assignments ??= [{ id: 'as-1', asset: 'ast-1', user: 'emma', from: '2026-11-02T09:00:00.000Z', to: null }]; return d } } catch { /* fall through */ } return seed() })()
+let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; d.approvals ??= []; d.tasks ??= []; d.notifications ??= []; d.attachments ??= []; d.waiting ??= seedWaiting(); d.assets ??= seedAssets(); d.assignments ??= [{ id: 'as-1', asset: 'ast-1', user: 'emma', from: '2026-11-02T09:00:00.000Z', to: null }]; return d } } catch { /* fall through */ } return seed() })()
 const subs = new Set<() => void>()
 let snap = { db }
 const commit = () => { snap = { db: { ...db } }; try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* quota */ } subs.forEach((f) => f()) }
@@ -194,6 +195,55 @@ export function addAttachment(u: User, incident: string, file: File) {
   blobs.set(a.id, file); db.attachments.push(a); audit(u.id, `${i.number} attachment added`); commit()
 }
 export const attachmentBlob = (u: User, id: string) => { const a = db.attachments.find((x) => x.id === id); const i = a && byId(a.incident); return i && canSee(u, i) ? blobs.get(id) : undefined }
+// ---- People and groups (mirrors migration 0012: add_member, set_member_role, remove_member, group_guard, check_group_member) ----
+function seedWaiting() { return [{ id: 'nina', name: 'Nina Ortiz', email: 'nina@acme.example' }] } // an account that exists but belongs to no organisation yet
+const needAdmin = (u: User, what: string) => { if (u.role !== 'admin') throw new Error(`Only administrators can ${what}`) }
+const holds = (org: string, id: string) => holdsMessage({
+  incidents: db.incidents.filter((i) => i.org === org && i.assignee === id && !['resolved', 'closed', 'cancelled'].includes(i.status)).length,
+  assets: db.assignments.filter((a) => a.user === id && !a.to).length,
+  approvals: db.approvals.filter((a) => a.org === org && a.approver === id && a.decision === 'pending').length })
+export const teamFor = (u: User) => ({ people: db.users.filter((x) => x.org === u.org).map((x) => ({ id: x.id, name: x.name, email: x.email, role: x.role, groupIds: x.groups })), groups: db.groups.filter((g) => g.org === u.org).map((g) => ({ id: g.id, name: g.name })) })
+export function addMember(u: User, email: string, role: Role) {
+  needAdmin(u, 'add people')
+  const w = db.waiting.find((x) => x.email.toLowerCase() === email.trim().toLowerCase())
+  if (!w) throw new Error(MSG.unavailable)
+  db.waiting = db.waiting.filter((x) => x !== w); db.users.push({ id: w.id, name: w.name, email: w.email, role, groups: [], org: u.org }); audit(u.id, `${w.name} added as ${role}`); commit()
+}
+export function setMemberRole(u: User, id: string, role: Role) {
+  needAdmin(u, 'change roles')
+  if (id === u.id) throw new Error(MSG.ownRole)
+  const t = db.users.find((x) => x.id === id && x.org === u.org); if (!t) throw new Error(MSG.unavailable)
+  if (t.role === role) return
+  if (!isStaffRole(role)) { const h = holds(u.org, id); if (h) throw new Error(h); t.groups = [] }
+  t.role = role; audit(u.id, `${t.name} is now ${role}`); commit()
+}
+export function removeMember(u: User, id: string) {
+  needAdmin(u, 'remove people')
+  if (id === u.id) throw new Error(MSG.ownRemove)
+  const t = db.users.find((x) => x.id === id && x.org === u.org); if (!t) throw new Error(MSG.unavailable)
+  const h = holds(u.org, id); if (h) throw new Error(h)
+  t.groups = []; t.org = '' // the account and its tickets stay; it belongs to no organisation, so it can be added again
+  db.waiting.push({ id: t.id, name: t.name, email: t.email }); audit(u.id, `${t.name} removed`); commit()
+}
+export function saveGroup(u: User, id: string | null, name: string) {
+  needAdmin(u, 'change groups')
+  const bad = groupNameError(name); if (bad) throw new Error(bad)
+  const n = name.trim()
+  if (db.groups.some((g) => g.org === u.org && g.name === n && g.id !== id)) throw new Error('That already exists.')
+  const g = id ? db.groups.find((x) => x.id === id && x.org === u.org) : null
+  if (id && !g) throw new Error('Only administrators can change groups.')
+  if (g) g.name = n; else db.groups.push({ id: crypto.randomUUID(), name: n, org: u.org })
+  audit(u.id, `group ${n} ${g ? 'renamed' : 'created'}`); commit()
+}
+export function setGroupMember(u: User, groupId: string, id: string, on: boolean) {
+  if (u.role !== 'admin' && u.role !== 'group_manager') throw new Error('You are not authorized to do that.')
+  const g = db.groups.find((x) => x.id === groupId && x.org === u.org), t = db.users.find((x) => x.id === id && x.org === u.org)
+  if (!g || !t) throw new Error(MSG.unavailable)
+  if (on && !isStaffRole(t.role)) throw new Error(MSG.staffOnly)
+  if (!on) { const n = db.incidents.filter((i) => i.org === u.org && i.groupId === groupId && i.assignee === id && !['resolved', 'closed', 'cancelled'].includes(i.status)).length
+    if (n) throw new Error(`This person still has ${n} open incident${n === 1 ? '' : 's'} assigned in this group. Reassign ${n === 1 ? 'it' : 'them'} first.`) }
+  t.groups = on ? [...new Set([...t.groups, groupId])] : t.groups.filter((x) => x !== groupId); audit(u.id, `${t.name} ${on ? 'added to' : 'removed from'} ${g.name}`); commit()
+}
 // ---- Assets (mirrors migration 0011: asset_guard, assign_asset, return_asset, RLS). Nobody deletes; retiring replaces it. ----
 const holderOf = (id: string) => db.assignments.find((a) => a.asset === id && !a.to)
 export const assetsFor = (u: User) => db.assets.filter((a) => a.org === u.org && (isStaff(u) || holderOf(a.id)?.user === u.id)).map((a) => ({ ...a, holder: holderOf(a.id)?.user ?? null }))

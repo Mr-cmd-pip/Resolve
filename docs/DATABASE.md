@@ -37,7 +37,7 @@ All SECURITY DEFINER functions pin `search_path` (tested).
 For a **fresh, real** project use the three-file route in `docs/DEPLOYMENT.md` section 4b instead (`setup-1/2/3` plus `bootstrap-org.sql`, no demo data). The list below is how the dev project was built, with the fictional seed.
 Use a **new empty dev project**, never production data.
 1. Database → Extensions: enable `pg_cron` (before step 2, or SLA breach checks are not scheduled).
-2. SQL editor, one query tab each, in order: `supabase/apply-all.sql` (0001+0002), `apply-0003.sql`, `apply-0004.sql`, `apply-0005.sql`, `apply-0006.sql`, `apply-0007.sql`, `apply-0008.sql`, `apply-0009.sql`, `apply-0010.sql`, `apply-0011.sql`. The editor warns about "destructive operations" because the migrations drop and recreate policies; that is expected. Don't re-run a file after a partial failure: read the error first.
+2. SQL editor, one query tab each, in order: `supabase/apply-all.sql` (0001+0002), `apply-0003.sql`, `apply-0004.sql`, `apply-0005.sql`, `apply-0006.sql`, `apply-0007.sql`, `apply-0008.sql`, `apply-0009.sql`, `apply-0010.sql`, `apply-0011.sql`, `apply-0012.sql`. The editor warns about "destructive operations" because the migrations drop and recreate policies; that is expected. Don't re-run a file after a partial failure: read the error first.
 3. Create the demo auth users: `SUPABASE_SERVICE_ROLE_KEY=… DEMO_PASSWORD='…' npx tsx scripts/seed-users.ts` (key and password stay in your terminal; never in a `VITE_` variable).
 4. Run `supabase/seed.sql` once in the SQL editor (it is not idempotent). Then, for the sample catalogue, `supabase/seed-catalog.sql` (safe to repeat; tested twice in a row).
 5. `select jobname, schedule, active from cron.job;` should list `resolve-sla-tick`.

@@ -97,3 +97,16 @@
 - Limits: no delete, no incident links, no relationships, no warranty alerts, no import; a bare licence key is not detected.
 - Docs fix: README and CASE_STUDY had claimed the asset tables were locked against client writes; they were not.
 
+## UI refresh
+- Restyled through the theme: the blue and slate scales are redefined as a deep teal and a cool green-grey, set in IBM Plex Sans (bundled, so the CSP is unchanged), with equal-width digits in tables.
+- Ticket rows get an SLA urgency edge (amber at risk, red breached; the chip still says it in words). The dashboard opens with "Needs you next", ordered by closeness to breaching, and the seven cards became one strip. Desktop navigation shows labels.
+- Fixed unreadable chart tooltips in dark mode (found by the accessibility scan). The staff-screens accessibility test got a 120 s limit (it takes about 30 s alone).
+
+## Phase 4 (people and groups)
+- Migration `0012_people.sql` (+ `apply-0012.sql`, and the fresh-project setup files regenerated): `add_member`, `set_member_role`, `remove_member` are the only way to change memberships (direct writes revoked); each refuses on yourself, across organisations, and while the person holds open incidents, assets or pending approvals; a demotion also removes group places; only staff can join groups; taking someone out of a group is refused while tickets are assigned to them there; group names are checked.
+- Found and fixed: a removed member kept read access to their incidents, status history, service requests and notifications, and could still reopen, cancel and begin uploads (every version before 0012).
+- UI: People screen (dashboard button for administrators and group managers): roles saved with their own button, add, remove with confirmation, groups. Demo mode mirrors the rules (Nina Ortiz is a demo account you can add). A removed demo person is no longer offered at sign-in.
+- Tests: 17 new unit/database tests (372 total), 4 browser scenarios (63), People in the axe scan, 10 new live-smoke checks (never run: the dev project was deleted before they could be). Dev browser run: 190 passed, 5 load timeouts that pass alone; production run: 204 passed, 0 failed.
+- Not built: invite by email (needs a server function with the service key), deleting groups from the screen. Concurrency between two administrators is protected by a lock but not tested.
+
+- Applied `0012` directly to the live project (no staging project was left), verified by read-only queries afterwards. See DEPLOYMENT.md.

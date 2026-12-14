@@ -6,7 +6,7 @@ const R = new URL('../supabase/', import.meta.url)
 const PARTS: Record<string, string[]> = {
   'setup-1-schema.sql': ['0001_schema', '0002_security_hardening', '0003_workflows_and_secrets', '0004_sla_engine'],
   'setup-2-security-catalog.sql': ['0005_security_review', '0006_service_catalog', '0007_approvals_fulfilment', '0008_notifications'],
-  'setup-3-files-reports-assets.sql': ['0009_attachments', '0010_reports', '0011_assets'],
+  'setup-3-files-reports-assets.sql': ['0009_attachments', '0010_reports', '0011_assets', '0012_people'],
 }
 for (const [file, names] of Object.entries(PARTS)) {
   const body = names.map((m) => `-- ===== migrations/${m}.sql =====\n${fs.readFileSync(new URL(`migrations/${m}.sql`, R), 'utf8').trimEnd()}\n\n`).join('')
