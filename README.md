@@ -16,6 +16,7 @@ An IT service management app (incidents, assignment groups, SLA clocks, knowledg
 - **Workflow rules** (auto-routing), **credential rejection** (tickets can't store passwords or keys), audit log, per-user throttling.
 - **UI:** sortable/pageable incident table, saved views, Kanban board (drag with the mouse, keyboard, or a "Move to" list; invalid moves are not offered), accessible dialogs, light/dark theme, responsive.
 - **Service catalog (Phase 3A):** admins configure items and form fields (text, select, date, yes/no, required or not); requesters fill in the form; the database validates every answer, numbers the request (REQ…) and keeps a snapshot of what was asked. Requests that need approval wait for the managers of the item's group (or an administrator), never the requester; approved requests become a fulfilment task for the group, and the request closes when it is done. Requesters can cancel before fulfilment starts. Rejections carry a reason the requester can read.
+- **Attachments (Phase 3D), incidents only:** PNG, JPEG, PDF or plain text up to 10 MB, in a private bucket. Uploads go through a database function that picks the path and records the uploader; storage policies tie every object to its row, so an object is readable exactly when its row is. Files download through 60-second signed links and are never displayed inline. Everyone who can see the ticket, including the requester, can download its files (there are no internal attachments). **File contents are not scanned on the server**, the browser only checks small text files for credentials as a courtesy, and there is no delete.
 - **Notifications (Phase 3C), in-app only:** a bell with an unread count and a list that opens the ticket or request. People are told when a ticket is assigned to them, replied to, resolved or reopened, when an approval needs them or is decided, when a task lands on their group, and when an SLA is at risk or breached; never about their own actions, never from internal work notes, and the text carries only the number and the event. It refreshes every 30 seconds and on window focus (no realtime channel); there is no email or push.
 - **Knowledge base** with approval flow and suggestions while reporting an issue.
 - **Two modes:** *live* (Supabase Auth + Postgres) and *demo* (sample data kept in the browser only, no sign-in), isolated from each other.
@@ -25,15 +26,15 @@ An IT service management app (incidents, assignment groups, SLA clocks, knowledg
 npm install
 npm run dev          # http://localhost:5173 : choose "Open the demo", no setup needed
 ```
-Live mode needs a Supabase project: copy `.env.example` to `.env.local`, apply `supabase/migrations/0001`–`0008`, `seed.sql` and optionally `seed-catalog.sql`, create users with `scripts/seed-users.ts` (details in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/DATABASE.md](docs/DATABASE.md)). Turn **off** public sign-ups in the Supabase dashboard.
+Live mode needs a Supabase project: copy `.env.example` to `.env.local`, apply `supabase/migrations/0001`–`0009`, `seed.sql` and optionally `seed-catalog.sql`, create users with `scripts/seed-users.ts` (details in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/DATABASE.md](docs/DATABASE.md)). Turn **off** public sign-ups in the Supabase dashboard.
 
 ## Verification (what was actually run)
 | | |
 |---|---|
-| `npm test` | **299** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
-| `npm run e2e` | 48 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
-| `npm run e2e:prod` | the same suite against the production build behind the Vercel headers/CSP (159 passed) |
-| `scripts/live-smoke.ts` | 39 checks against a real Supabase dev project (8 more, for notifications, are written and skip until 0008 is applied): all passed, including 10 parallel creates, the running SLA scheduler, 12 service-catalog checks and 12 approval/fulfilment checks (migrations through 0007 applied there), among them a concurrent approve/reject race |
+| `npm test` | **316** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
+| `npm run e2e` | 51 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
+| `npm run e2e:prod` | the same suite against the production build behind the Vercel headers/CSP (168 passed) |
+| `scripts/live-smoke.ts` | 48 checks against a real Supabase dev project (all pass, including notifications): all passed, including 10 parallel creates, the running SLA scheduler, 12 service-catalog checks and 12 approval/fulfilment checks (migrations through 0007 applied there), among them a concurrent approve/reject race |
 
 Limits: the database tests use PGlite with stubbed `auth`/`storage`, not Supabase itself; accessibility has had an automated scan but no screen-reader session; nothing has been deployed to Vercel yet. See [docs/TESTING.md](docs/TESTING.md).
 

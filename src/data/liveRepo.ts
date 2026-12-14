@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { SlaState } from '../domain/sla'
+import { MSG, textLooksSecret, validateFile } from '../domain/attachments'
 import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
 import type { Priority, Status } from '../domain/types'
 import type { FieldDef } from '../domain/catalog'
-import { isStaffRole, SORT_IDS, type ApprovalRow, type ArticleRow, type CatalogItem, type NotificationRow, type RequestRow, type TaskRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
+import { isStaffRole, SORT_IDS, type ApprovalRow, type AttachmentRow, type ArticleRow, type CatalogItem, type NotificationRow, type RequestRow, type TaskRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Embedded selects are not expressible with the generated types (no relationship metadata), so rows are typed locally.
@@ -121,6 +122,25 @@ export function liveRepo(sb0: SupabaseClient<any>, me: Me): Repo {
       if (looksLikeSecret(body)) throw new Error(SECRET_MESSAGE)
       const row = { incident_id: id, org_id: me.orgId, author_id: me.id, body: body.trim() }
       const r = await sb.from(internal ? 'incident_work_notes' : 'incident_comments').insert(row); if (r.error) fail(r.error)
+    },
+    async attachments(incidentId) {
+      const d = ok(await sb.from('incident_attachments').select('id, file_name, mime_type, size_bytes, created_at, uploaded_by').eq('org_id', me.orgId).eq('incident_id', incidentId).order('created_at')) as any[]
+      const nm = await names(d.map((a) => a.uploaded_by))
+      return d.map((a): AttachmentRow => ({ id: a.id, fileName: a.file_name, mime: a.mime_type, size: a.size_bytes, uploaderName: nm.get(a.uploaded_by) ?? '—', createdAt: a.created_at }))
+    },
+    async addAttachment(incidentId, file) {
+      const bad = validateFile(file); if (bad) throw new Error(bad)
+      if (await textLooksSecret(file)) throw new Error(MSG.secretText)
+      const r = await sb.rpc('begin_attachment', { p_incident: incidentId, p_file_name: file.name, p_mime: file.type, p_size: file.size }); if (r.error) fail(r.error)
+      const row = r.data as any
+      const up = await sb.storage.from('attachments').upload(row.storage_path, file, { upsert: false, contentType: file.type })
+      if (up.error) throw new Error('The file could not be uploaded. Try again.') // the row stays; it downloads nothing until an object exists (documented limit: no delete)
+    },
+    async attachmentUrl(id) {
+      const a = ok(await sb.from('incident_attachments').select('storage_path, file_name').eq('id', id).eq('org_id', me.orgId).single()) as any
+      const s = await sb.storage.from('attachments').createSignedUrl(a.storage_path, 60, { download: a.file_name })
+      if (s.error || !s.data) throw new Error('That file is not available.')
+      return s.data.signedUrl
     },
     async reopen(id) { const r = await sb.rpc('reopen_incident', { p_id: id }); if (r.error) fail(r.error) },
     async rate(id, rating) { const r = await sb.from('satisfaction_surveys').insert({ incident_id: id, org_id: me.orgId, user_id: me.id, rating }); if (r.error) fail(r.error) },

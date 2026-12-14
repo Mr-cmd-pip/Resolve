@@ -26,6 +26,7 @@ export type RequestRow = { id: string; number: string; status: string; createdAt
 export type ApprovalRow = { id: string; decision: 'pending' | 'approved' | 'rejected' | 'withdrawn'; reason?: string; requestNumber: string; requestStatus: string; requesterName: string; itemName: string; createdAt: string; details: RequestDetail[] }
 export type TaskRow = { id: string; title: string; status: 'open' | 'in_progress' | 'done'; groupName: string; requestNumber: string; requestStatus: string; requesterName: string; details: RequestDetail[] }
 export type NotificationRow = { id: string; kind: string; body: string; refId: string | null; createdAt: string; read: boolean }
+export type AttachmentRow = { id: string; fileName: string; mime: string; size: number; uploaderName: string; createdAt: string }
 export const SORT_IDS = ['number', 'priority', 'status', 'createdAt'] as const
 export type SortId = (typeof SORT_IDS)[number]
 export type Sort = { id: SortId; desc: boolean }
@@ -50,6 +51,11 @@ export interface Repo {
   updateIncident(id: string, c: Change): Promise<void>
   setPriority(id: string, p: Priority, reason: string): Promise<void>
   addComment(id: string, body: string, internal: boolean): Promise<void>
+  /** Files on a ticket (incidents only). Everyone who can see the ticket can see them, including the requester: there are no internal attachments. */
+  attachments(incidentId: string): Promise<AttachmentRow[]>
+  addAttachment(incidentId: string, file: File): Promise<void>
+  /** A short-lived link that downloads (never displays) the file. Contents are not scanned server-side. */
+  attachmentUrl(id: string): Promise<string>
   reopen(id: string): Promise<void>
   rate(id: string, rating: number): Promise<void>
   dashboard(): Promise<Dashboard>

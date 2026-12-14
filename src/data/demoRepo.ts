@@ -1,4 +1,5 @@
 import * as S from './store'
+import { MSG, textLooksSecret, validateFile } from '../domain/attachments'
 import { isStaffRole, SORT_IDS, type ArticleRow, type Dashboard, type Filters, type IncidentRow, type Repo, type SavedView } from './repo'
 
 const row = (i: S.Incident, staff: boolean): IncidentRow => ({
@@ -44,6 +45,9 @@ export function demoRepo(userId: string): Repo {
     createIncident: (v) => wrap(() => S.createIncident(u, v).id),
     updateIncident: (id, c) => wrap(() => S.updateIncident(u, id, c)),
     setPriority: (id, p, r) => wrap(() => S.setPriority(u, id, p, r)),
+    attachments: async (id) => { const i = S.snapshotDB().incidents.find((x) => x.id === id); if (!i || !S.canSee(u, i)) return []; return S.attachmentsFor(id).map((a) => ({ id: a.id, fileName: a.name, mime: a.mime, size: a.size, uploaderName: S.userName(a.by), createdAt: a.at })) },
+    addAttachment: async (id, file) => { const bad = validateFile(file); if (bad) throw new Error(bad); if (await textLooksSecret(file)) throw new Error(MSG.secretText); S.addAttachment(u, id, file) },
+    attachmentUrl: async (id) => { const b = S.attachmentBlob(u, id); if (!b) throw new Error('That file is not available (demo files are kept only until you reload).'); return URL.createObjectURL(b) },
     addComment: (id, b, internal) => wrap(() => S.addComment(u, id, b, internal)),
     reopen: (id) => wrap(() => S.reopen(u, id)),
     rate: (id, n) => wrap(() => S.rate(u, id, n)),

@@ -29,9 +29,10 @@ export type Article = { id: string; org: string; title: string; body: string; ca
 export type Item = { id: string; org: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; groupId: string | null; fields: FieldDef[] }
 export type Req = { id: string; org: string; number: string; requester: string; status: string; at: string; itemId: string; itemName: string; details: RequestDetail[]; rejectionReason?: string; cancelReason?: string }
 export type Note = { id: string; org: string; user: string; kind: string; ref: string | null; body: string; at: string; read: boolean }
+export type Att = { id: string; incident: string; org: string; name: string; mime: string; size: number; by: string; at: string }
 export type Appr = { id: string; request: string; org: string; approver: string; decision: 'pending' | 'approved' | 'rejected' | 'withdrawn'; reason?: string; at: string }
 export type Task = { id: string; request: string; org: string; title: string; groupId: string | null; status: TaskStatus }
-type DB = { notifications: Note[]; approvals: Appr[]; tasks: Task[]; items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
+type DB = { attachments: Att[]; notifications: Note[]; approvals: Appr[]; tasks: Task[]; items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
 
 export const CATEGORIES = ['Network', 'Hardware', 'Software', 'Email', 'Access', 'Security']
 export const RULES: WfRule[] = [
@@ -72,7 +73,7 @@ function seed(): DB {
   ]
   const history: History[] = incidents.map((i) => ({ incident: i.id, from: null, to: 'new', actor: i.caller, at: i.createdAt }))
   return {
-    notifications: [], approvals: [], tasks: [], items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
+    attachments: [], notifications: [], approvals: [], tasks: [], items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
     comments: [
       { id: 'c1', incident: 'inc-1', author: 'ben', body: 'Seeing packet loss on the gateway. Can you tell me which VPN client version you run?', at: t(28), internal: false },
       { id: 'c2', incident: 'inc-1', author: 'ben', body: 'Gateway firmware is two versions behind; schedule an upgrade window.', at: t(27), internal: true },
@@ -88,7 +89,7 @@ function seed(): DB {
 }
 
 const KEY = 'resolve-demo-v1'
-let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; d.approvals ??= []; d.tasks ??= []; d.notifications ??= []; return d } } catch { /* fall through */ } return seed() })()
+let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; d.approvals ??= []; d.tasks ??= []; d.notifications ??= []; d.attachments ??= []; return d } } catch { /* fall through */ } return seed() })()
 const subs = new Set<() => void>()
 let snap = { db }
 const commit = () => { snap = { db: { ...db } }; try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* quota */ } subs.forEach((f) => f()) }
@@ -173,6 +174,18 @@ export function setPriority(u: User, id: string, to: Priority, reason: string) {
   const i = byId(id); const o = overridePriority(i.priority, to, reason, u, new Date(nowIso()))
   i.priority = to; i.overrideReason = o.reason; i.version++; audit(u.id, `${i.number} priority ${o.from}→${o.to}: ${o.reason}`); commit()
 }
+// ---- Attachments (mirrors begin_attachment). Metadata persists; the bytes live only in memory and are lost on reload, since localStorage cannot hold them. ----
+const blobs = new Map<string, Blob>()
+export const attachmentsFor = (incident: string) => db.attachments.filter((a) => a.incident === incident)
+export function addAttachment(u: User, incident: string, file: File) {
+  const i = byId(incident)
+  if (!i || !canSee(u, i)) throw new Error('That ticket is not available')
+  if (['closed', 'cancelled'].includes(i.status)) throw new Error('Files cannot be added to a closed ticket')
+  if (db.attachments.filter((a) => a.by === u.id && Date.parse(a.at) > Date.parse(nowIso()) - 3600_000).length >= 30) throw new Error('rate limit: at most 30 files per hour')
+  const a: Att = { id: crypto.randomUUID(), incident, org: i.org, name: file.name.trim(), mime: file.type, size: file.size, by: u.id, at: nowIso() }
+  blobs.set(a.id, file); db.attachments.push(a); audit(u.id, `${i.number} attachment added`); commit()
+}
+export const attachmentBlob = (u: User, id: string) => { const a = db.attachments.find((x) => x.id === id); const i = a && byId(a.incident); return i && canSee(u, i) ? blobs.get(id) : undefined }
 export function addComment(u: User, id: string, body: string, internal: boolean) {
   const i = byId(id)
   if (!canSee(u, i)) throw new Error('Not authorized')

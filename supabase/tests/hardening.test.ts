@@ -8,7 +8,7 @@ const inc = (like: string) => one(`select * from incidents where short_descripti
 beforeAll(async () => { db = await makeDb(process.env.UP_TO ? { upTo: process.env.UP_TO } : {}) })
 
 describe('function & table exposure', () => {
-  const ALLOWED = ['auth_role', 'can_see_profile', 'in_group', 'is_staff', 'reopen_incident', 'safe_uuid', 'submit_request', 'decide_approval', 'set_task_status', 'cancel_request', 'sla_valid_hours', 'sla_valid_tz', 'sla_valid_window', 'valid_transition']
+  const ALLOWED = ['auth_role', 'can_see_profile', 'in_group', 'is_staff', 'reopen_incident', 'safe_uuid', 'submit_request', 'decide_approval', 'set_task_status', 'cancel_request', 'begin_attachment', 'sla_valid_hours', 'sla_valid_tz', 'sla_valid_window', 'valid_transition']
   it('clients can execute only the whitelisted functions; anon none', async () => {
     const authd = (await admin(db, `select p.proname n from pg_proc p where p.pronamespace='public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute') order by 1`)).map((r) => r.n)
     expect(authd.filter((n) => !ALLOWED.includes(n))).toEqual([])
@@ -103,8 +103,9 @@ describe('data integrity found in review', () => {
   })
   it('attachment rows must point inside their own org/incident folder', async () => {
     const t = await inc('VPN')
-    expect(await code(q(db, U.emma, `insert into incident_attachments (incident_id,org_id,storage_path,file_name,mime_type,size_bytes,uploaded_by) values ($1,$2,'other/place/x.png','x.png','image/png',10,$3)`, [t.id, ORG_A, U.emma]))).toBe('23514')
-    expect(await code(q(db, U.emma, `insert into incident_attachments (incident_id,org_id,storage_path,file_name,mime_type,size_bytes,uploaded_by) values ($1,$2,$3,'x.png','image/png',10,$4)`, [t.id, ORG_A, `${ORG_A}/${t.id}/x.png`, U.emma]))).toBeNull()
+    // 0009: clients no longer insert rows (begin_attachment does); the folder constraint still guards the table itself
+    expect(await code(admin(db, `insert into incident_attachments (incident_id,org_id,storage_path,file_name,mime_type,size_bytes,uploaded_by) values ('${t.id}','${ORG_A}','other/place/x.png','x.png','image/png',10,'${U.emma}')`))).toBe('23514')
+    expect(await code(admin(db, `insert into incident_attachments (incident_id,org_id,storage_path,file_name,mime_type,size_bytes,uploaded_by) values ('${t.id}','${ORG_A}','${ORG_A}/${t.id}/x.png','x.png','image/png',10,'${U.emma}')`))).toBeNull()
   })
 })
 
@@ -129,13 +130,16 @@ describe('storage (attachments bucket)', () => {
   it('bucket is private with size and type limits', async () => {
     expect(await one(`select public, file_size_limit::int l, allowed_mime_types m from storage.buckets where id='attachments'`)).toMatchObject({ public: false, l: 10485760 })
   })
-  it('only people who can see the incident can upload/read; forged org or incident paths are refused', async () => {
-    expect(await code(put(U.emma, path))).toBeNull()
+  // 0009: objects must match an attachment row made by begin_attachment; the full matrix lives in attachments.test.ts
+  it('only a row made for you lets you upload; forged org, incident or client-chosen paths are refused', async () => {
+    const row = (await q(db, U.emma, 'select * from begin_attachment($1,$2,$3,$4)', [tid, 'log.txt', 'text/plain', 10]))[0]
+    expect(await code(put(U.emma, path))).toBeTruthy()                          // no row for this path
     expect(await code(put(U.zed, `${ORG_B}/${tid}/x.txt`))).toBeTruthy()
     expect(await code(put(U.emma, `${ORG_B}/${tid}/y.txt`))).toBeTruthy()      // forged org prefix
-    expect(await code(put(U.raj, `${ORG_A}/${tid}/z.txt`))).toBeTruthy()       // another requester
-    expect((await q(db, U.emma, `select 1 from storage.objects where name=$1`, [path])).length).toBe(1)
-    expect((await q(db, U.raj, `select 1 from storage.objects where name=$1`, [path])).length).toBe(0)
+    expect(await code(put(U.raj, row.storage_path))).toBeTruthy()               // someone else's row
+    expect(await code(put(U.emma, row.storage_path))).toBeNull()
+    expect((await q(db, U.emma, `select 1 from storage.objects where name=$1`, [row.storage_path])).length).toBe(1)
+    expect((await q(db, U.raj, `select 1 from storage.objects where name=$1`, [row.storage_path])).length).toBe(0)
     expect((await q(db, U.zed, `select 1 from storage.objects`)).length).toBe(0)
   })
   it('malformed object paths in other buckets cannot break or probe attachment policies', async () => {
@@ -147,6 +151,7 @@ describe('storage (attachments bucket)', () => {
   it('no uploads once a ticket is closed', async () => {
     const t = await inc('Printer'); await admin(db, `update incidents set status='closed', version=version+1 where id=$1`, [t.id])
     expect(await code(put(U.raj, `${ORG_A}/${t.id}/late.txt`))).toBeTruthy()
+    expect(await code(q(db, U.raj, 'select * from begin_attachment($1,$2,$3,$4)', [t.id, 'late.txt', 'text/plain', 10]))).toBe('22023')
   })
 })
 

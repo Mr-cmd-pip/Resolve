@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Attachments } from './Attachments'
 import { ArrowLeft, Lock, RotateCcw, Star } from 'lucide-react'
 import { ago, PriorityBadge, SlaChip, StatusBadge } from './bits'
 import { Async, useAct } from './hooks'
@@ -52,6 +53,7 @@ export function Detail({ id, back }: { id: string; back: () => void }) {
                 ))}
               </ol>
             </section>
+            <Attachments incidentId={i.id} open={!['closed', 'cancelled'].includes(i.status)} />
             {!['closed', 'cancelled'].includes(i.status) && (
               <form className="card p-4" onSubmit={async (e) => { e.preventDefault(); if (await run(() => repo.addComment(i.id, body, tab === 'internal'))) setBody('') }}>
                 {staff && (

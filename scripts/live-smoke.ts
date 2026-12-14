@@ -1,5 +1,5 @@
 /**
- * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0005 applied; catalog checks need 0006 + seed-catalog.sql; approval checks need 0007; notification checks need 0008, users + seed.sql loaded).
+ * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0005 applied; catalog checks need 0006 + seed-catalog.sql; approval checks need 0007; notification checks need 0008; attachment checks need 0009, users + seed.sql loaded).
  *   DEMO_PASSWORD='...' npx tsx --env-file=.env.local scripts/live-smoke.ts
  * Creates tickets and requests prefixed "SMOKE". Safe on a dev project only.
  */
@@ -136,6 +136,38 @@ else {
       const benBefore = await ben.unreadCount(); await emma.markAllRead()
       check('mark all read clears my count and nobody else\'s', (await emma.unreadCount()) === 0 && (await ben.unreadCount()) === benBefore)
     }
+  }
+}
+// ---- Phase 3D attachments (needs migration 0009). These exercise the real Storage server, which the test database cannot. ----
+{
+  const raj = await as('raj'), probe = await ben.sb.rpc('begin_attachment', { p_incident: id, p_file_name: 'SMOKE probe.png', p_mime: 'image/png', p_size: 8 })
+  if (probe.error && /begin_attachment/.test(probe.error.message) && !probe.error.code?.startsWith('P0')) console.log('SKIP  attachment checks: apply supabase/apply-0009.sql first', probe.error.code)
+  else {
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const png = new File([bytes], 'SMOKE shot.png', { type: 'image/png' })
+    const safe = async (name: string, fn: () => Promise<boolean | [boolean, string]>) => { try { const r = await fn(); const [ok, x] = Array.isArray(r) ? r : [r, '']; check(name, ok, x) } catch (e) { check(name, false, `threw: ${(e as Error).message}`) } }
+    const stor = (c: typeof emma) => c.sb.storage.from('attachments')
+    const rowFor = async (incident: string, name: string, mime: string, size: number) => { const r = await emma.sb.rpc('begin_attachment', { p_incident: incident, p_file_name: name, p_mime: mime, p_size: size }); if (r.error) throw new Error(`begin_attachment: ${r.error.message}`); return (r.data as any).storage_path as string }
+    let mine: { id: string } | undefined, path = ''
+    await safe('requester uploads a file and sees it listed', async () => { await emma.addAttachment(id, png); mine = (await emma.attachments(id)).find((a) => a.fileName === 'SMOKE shot.png'); path = mine ? (await emma.sb.from('incident_attachments').select('storage_path').eq('id', mine.id).single()).data!.storage_path : ''; return !!mine && !!path })
+    if (mine) {
+      await safe('an agent downloads the same bytes through a signed link', async () => { const got = new Uint8Array(await (await fetch(await ben.attachmentUrl(mine!.id))).arrayBuffer()); return got.length === 8 && got.every((b, k) => b === bytes[k]) })
+      await safe('another requester cannot list the row or sign the object directly (Storage read policy)', async () => { const s = await stor(raj).createSignedUrl(path, 60), d = await stor(raj).download(path); return [(await raj.attachments(id)).length === 0 && !!s.error && !!d.error, `${s.error?.message} | ${d.error?.message}`] })
+      await safe('another organisation cannot list the row or sign the object directly (Storage read policy)', async () => { const s = await stor(zed).createSignedUrl(path, 60), d = await stor(zed).download(path); return [(await zed.attachments(id)).length === 0 && !!s.error && !!d.error, `${s.error?.message} | ${d.error?.message}`] })
+      await safe('an existing object cannot be overwritten', async () => !!(await stor(emma).upload(path, bytes, { contentType: 'image/png', upsert: false })).error)
+    }
+    await safe('an upload to a path with no row is refused', async () => { const r = await stor(emma).upload(`${emma.me.orgId}/${id}/${crypto.randomUUID()}`, bytes, { contentType: 'image/png' }); return [!!r.error, r.error?.message ?? ''] })
+    await safe('an upload into another organisation folder is refused', async () => !!(await stor(zed).upload(`${emma.me.orgId}/${id}/${crypto.randomUUID()}`, bytes, { contentType: 'image/png' })).error)
+    await safe('Storage refuses a text/html upload even with a valid row (bucket type allowlist)', async () => { const r = await stor(emma).upload(await rowFor(id, 'SMOKE page.png', 'image/png', 10), new Blob(['<script>1</script>']), { contentType: 'text/html' }); return [!!r.error && /mime|type|not supported/i.test(r.error.message), r.error?.message ?? 'no error'] })
+    await safe('Storage refuses a file over 10 MB even with a valid row (bucket size limit)', async () => { const r = await stor(emma).upload(await rowFor(id, 'SMOKE big.png', 'image/png', 10), new Uint8Array(10 * 1048576 + 1024), { contentType: 'image/png' }); return [!!r.error && /size|exceed|large|413/i.test(r.error.message), r.error?.message ?? 'no error'] })
+    await safe('an upload is refused once the ticket is cancelled, even with a row made earlier', async () => {
+      const t2 = await emma.createIncident({ short: 'SMOKE attach then close', description: 'x', category: 'Network', impact: 3, urgency: 3 })
+      const p = await rowFor(t2, 'SMOKE late.png', 'image/png', 8); const v2 = (await ben.getIncident(t2))!.incident.version
+      await ben.updateIncident(t2, { to: 'cancelled', cancelReason: 'SMOKE cancel', expectedVersion: v2 })
+      const r = await stor(emma).upload(p, bytes, { contentType: 'image/png' }); return [!!r.error, r.error?.message ?? 'no error']
+    })
+    await safe('clients cannot write attachment rows directly', async () => { const r = await emma.sb.from('incident_attachments').insert({ incident_id: id, org_id: emma.me.orgId, storage_path: `${emma.me.orgId}/${id}/x`, file_name: 'x', mime_type: 'image/png', size_bytes: 1, uploaded_by: emma.me.id }); return [!!r.error, r.error?.code ?? ''] })
+    await safe('the database refuses a disallowed type before any upload', async () => (await emma.sb.rpc('begin_attachment', { p_incident: id, p_file_name: 'a.html', p_mime: 'text/html', p_size: 5 })).error?.code === '22023')
   }
 }
 console.log(failed ? `\n${failed} FAILED` : '\nAll live checks passed'); process.exit(failed ? 1 : 0)
