@@ -81,6 +81,6 @@
 ## Phase 3D: attachments (incidents)
 - Migration `0009_attachments.sql` (+ `apply-0009.sql`): `begin_attachment()` is the only way to create a row (server-chosen path, type/size/name/credential checks, 30 per hour); clients can no longer write `incident_attachments`; storage policies tie each object to its row and uploader, so an object is readable exactly when its row is. Fixes a gap where rows and objects were unrelated and client-chosen.
 - UI: Attachments panel on the ticket (upload, list, download via 60-second signed link, never inline). Demo mode keeps metadata only; bytes are lost on reload.
-- Tests: 17 new unit/database tests (316 total), 3 new browser scenarios (51), 11 new live-smoke checks written for the real Storage server (run after you apply 0009). Three older hardening tests rewritten on purpose.
+- Tests: 17 new unit/database tests (316 total), 3 new browser scenarios (51), 11 new live-smoke checks against the real Storage server, all passing (59 total). Three older hardening tests rewritten on purpose.
 - Limits: contents not scanned server-side, no internal attachments, no delete, no request attachments, Storage limits only verifiable live.
 

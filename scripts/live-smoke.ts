@@ -83,7 +83,7 @@ if (!lap) console.log('SKIP  approval checks: no sample catalogue')
 else {
   const f = (label: string) => lap.fields.find((x) => x.label === label)!.id
   const ans = { [f('Model')]: 'MacBook Air', [f('Needed by')]: '2027-01-15', [f('Business justification')]: 'SMOKE approvals' }
-  const gwen = await as('gwen'), ana = await as('ana'), alex = await as('alex'), bob = await as('bob')
+  const gwen = await as('gwen'), ana = await as('ana'), alex = await as('alex')
   const probe = await emma.submitRequest(lap.id, ans); const probeStatus = (await emma.requests(false)).find((r) => r.number === probe.number)?.status
   if (probeStatus === 'submitted') console.log('SKIP  approval checks: apply supabase/apply-0007.sql first')
   else {
@@ -97,7 +97,7 @@ else {
     const own = await gwen.submitRequest(lap.id, ans)
     check('a manager never approves their own request (goes to the administrator)', !(await find(gwen, own.number)) && (await find(alex, own.number))?.decision === 'pending')
     const ap = (await find(gwen, probe.number))!
-    check('an approver from another organisation cannot decide', /not available|authorized/.test((await rejects(bob.decideApproval(ap.id, 'approved'))) ?? ''))
+    check('an approver from another organisation cannot decide', /not available|authorized/.test((await rejects(zed.decideApproval(ap.id, 'approved'))) ?? ''))
     const directly = await gwen.sb.from('approvals').update({ decision: 'approved' }).eq('id', ap.id).select('id')
     check('approvers cannot write approvals directly', !!directly.error || (directly.data ?? []).length === 0, directly.error?.code ?? 'no rows')
     check('rejection without a reason is refused', /reason is required/.test((await rejects(gwen.decideApproval(ap.id, 'rejected', ''))) ?? ''))
