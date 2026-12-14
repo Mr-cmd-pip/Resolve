@@ -1,7 +1,7 @@
 /**
- * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0003 applied, users + seed.sql loaded).
+ * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0005 applied; catalog checks need 0006 + seed-catalog.sql, users + seed.sql loaded).
  *   DEMO_PASSWORD='...' npx tsx --env-file=.env.local scripts/live-smoke.ts
- * Creates two tickets prefixed "SMOKE". Safe on a dev project only.
+ * Creates tickets and requests prefixed "SMOKE". Safe on a dev project only.
  */
 import { createClient } from '@supabase/supabase-js'
 import { liveRepo } from '../src/data/liveRepo'
@@ -20,7 +20,7 @@ async function as(name: keyof typeof USERS) {
   const m = (await sb.from('memberships').select('org_id, role').eq('user_id', USERS[name]).single()).data as any
   const g = ((await sb.from('group_members').select('group_id').eq('user_id', USERS[name])).data ?? []) as any[]
   const me: Me = { id: USERS[name], name, email: '', role: m.role, orgId: m.org_id, groupIds: g.map((x) => x.group_id) }
-  return liveRepo(sb, me)
+  return Object.assign(liveRepo(sb, me), { sb })
 }
 
 const emma = await as('emma'), ben = await as('ben'), zed = await as('zed'), kim = await as('kim')
@@ -51,4 +51,30 @@ const nums = new Set((await Promise.all(burst.flatMap((r) => (r.status === 'fulf
 check('10 parallel creates give unique numbers', made === 10 && nums.size === 10, `${made} created, ${nums.size} unique`)
 const sl = (await ben.getIncident(id))!.incident
 check('server SLA clocks present and recent', !!sl.resp && !!sl.res && !!sl.slaAsOf && Date.now() - Date.parse(sl.slaAsOf) < 10 * 60_000, `resp=${!!sl.resp} res=${!!sl.res} asOf=${sl.slaAsOf}`)
+// ---- Phase 3A service catalog (needs migration 0006 and supabase/seed-catalog.sql). Skipped, not passed, if they are not applied. ----
+const cat = await emma.catalog().catch(() => null)
+if (!cat || !cat.some((i) => i.name === 'New laptop')) console.log('SKIP  catalog checks: apply supabase/apply-0006.sql and seed-catalog.sql first')
+else {
+  const laptop = cat.find((i) => i.name === 'New laptop')!
+  const fid = (label: string) => laptop.fields.find((f) => f.label === label)!.id
+  const good = { [fid('Model')]: 'MacBook Air', [fid('Needed by')]: '2027-01-15', [fid('Business justification')]: 'SMOKE catalog check' }
+  check('requester sees offered items with their fields', laptop.fields.length === 3 && cat.every((i) => i.active))
+  check('other organisation sees only its own catalog', !(await zed.catalog()).some((i) => i.name === 'New laptop'))
+  check('missing required field rejected by the server', /Model is required/.test((await rejects(emma.submitRequest(laptop.id, { ...good, [fid('Model')]: '' }))) ?? ''))
+  check('bad date rejected by the server', /valid date/.test((await rejects(emma.submitRequest(laptop.id, { ...good, [fid('Needed by')]: '2027-02-30' }))) ?? ''))
+  check('credential in a request rejected', /passwords, keys or tokens/.test((await rejects(emma.submitRequest(laptop.id, { ...good, [fid('Business justification')]: 'password: x' }))) ?? ''))
+  check('other organisation cannot request this item', /not available/.test((await rejects(zed.submitRequest(laptop.id, good))) ?? ''))
+  const r1 = await emma.submitRequest(laptop.id, good), r2 = await emma.submitRequest(laptop.id, good)
+  check('request numbers are sequential and server-assigned', /^REQ\d{7}$/.test(r1.number) && Number(r2.number.slice(3)) === Number(r1.number.slice(3)) + 1, `${r1.number} then ${r2.number}`)
+  const mine = await emma.requests(false)
+  check('requester sees own request with its answers', mine.some((r) => r.number === r1.number && r.details.length === 3))
+  check('another requester sees none of them', !(await (await as('raj')).requests(true)).some((r) => r.number === r1.number))
+  const forged = await emma.sb.from('service_requests').insert({ org_id: emma.me.orgId, number: 'REQ-FORGED', requester_id: emma.me.id })
+  check('requester cannot insert a request directly (forged number)', !!forged.error, forged.error?.code ?? 'NO ERROR')
+  const hijack = await ben.sb.from('service_requests').update({ requester_id: ben.me.id, status: 'closed' }).eq('id', r1.id).select('id')
+  check('agent cannot rewrite a request', !!hijack.error || (hijack.data ?? []).length === 0, hijack.error?.code ?? 'no rows')
+  const addField = await (await as('alex')).sb.from('catalog_item_fields').insert({ item_id: laptop.id, org_id: emma.me.orgId, label: 'SMOKE', kind: 'text' }).select('id')
+  check('admin can add a field (and it is removed again)', !addField.error && (addField.data?.length ?? 0) === 1)
+  if (addField.data?.[0]) await (await as('alex')).sb.from('catalog_item_fields').delete().eq('id', addField.data[0].id)
+}
 console.log(failed ? `\n${failed} FAILED` : '\nAll live checks passed'); process.exit(failed ? 1 : 0)

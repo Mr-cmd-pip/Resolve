@@ -9,6 +9,8 @@ import { validateTransition } from '../domain/lifecycle'
 import { incidentSla, DEFAULT_CAL } from '../domain/incidentSla'
 import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
 import { runWorkflows, type WfRule } from '../domain/workflow'
+import { validateAnswers, snapshot, type FieldDef, type RequestDetail } from '../domain/catalog'
+import { seedItems } from './demoCatalog'
 import type { Level, Priority, Role, Status } from '../domain/types'
 
 export type User = { id: string; name: string; email: string; role: Role; groups: string[]; org: string }
@@ -23,7 +25,9 @@ export type Incident = {
 export type Comment = { id: string; incident: string; author: string; body: string; at: string; internal: boolean }
 export type History = { incident: string; from: Status | null; to: Status; actor: string; at: string; reason?: string }
 export type Article = { id: string; org: string; title: string; body: string; category: string; status: 'draft' | 'review' | 'published' | 'retired'; helpful: number; views: number }
-type DB = { now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
+export type Item = { id: string; org: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; groupId: string | null; fields: FieldDef[] }
+export type Req = { id: string; org: string; number: string; requester: string; status: string; at: string; itemName: string; details: RequestDetail[] }
+type DB = { items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
 
 export const CATEGORIES = ['Network', 'Hardware', 'Software', 'Email', 'Access', 'Security']
 export const RULES: WfRule[] = [
@@ -64,7 +68,7 @@ function seed(): DB {
   ]
   const history: History[] = incidents.map((i) => ({ incident: i.id, from: null, to: 'new', actor: i.caller, at: i.createdAt }))
   return {
-    now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
+    items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
     comments: [
       { id: 'c1', incident: 'inc-1', author: 'ben', body: 'Seeing packet loss on the gateway. Can you tell me which VPN client version you run?', at: t(28), internal: false },
       { id: 'c2', incident: 'inc-1', author: 'ben', body: 'Gateway firmware is two versions behind; schedule an upgrade window.', at: t(27), internal: true },
@@ -80,7 +84,7 @@ function seed(): DB {
 }
 
 const KEY = 'resolve-demo-v1'
-let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s) } catch { /* fall through */ } return seed() })()
+let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; return d } } catch { /* fall through */ } return seed() })()
 const subs = new Set<() => void>()
 let snap = { db }
 const commit = () => { snap = { db: { ...db } }; try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* quota */ } subs.forEach((f) => f()) }
@@ -179,3 +183,44 @@ export const userName = (id: string | null) => db.users.find((u) => u.id === id)
 export const snapshotDB = () => db
 export const __users = () => db.users
 export const __incidents = () => db.incidents
+
+// ---- Service catalog (mirrors migration 0006: submit_request, catalog_item_guard, RLS) ----
+export const itemsFor = (u: User) => db.items.filter((i) => i.org === u.org && (i.active || u.role === 'admin'))
+export const requestsFor = (u: User, all: boolean) => db.requests.filter((r) => r.org === u.org && (r.requester === u.id || (all && isStaff(u))))
+export function submitRequest(u: User, itemId: string, answers: Record<string, unknown>) {
+  const it = db.items.find((i) => i.id === itemId)
+  if (!it || !it.active || it.org !== u.org) throw new Error('That service is not available')
+  const recent = db.requests.filter((r) => r.requester === u.id && Date.parse(r.at) > Date.parse(nowIso()) - 3600_000).length
+  if (recent >= 30) throw new Error('rate limit: at most 30 requests per hour')
+  const err = validateAnswers(it.fields, answers); if (err) throw new Error(err)
+  const n = (db.seq[`req:${u.org}`] ?? 0) + 1; db.seq[`req:${u.org}`] = n
+  const r: Req = { id: `req-${u.org}-${n}`, org: u.org, number: `REQ${String(n).padStart(7, '0')}`, requester: u.id, status: 'submitted', at: nowIso(), itemName: it.name, details: snapshot(it.fields, answers) }
+  db.requests.unshift(r); audit(u.id, `${r.number} submitted (${it.name})`); commit(); return r
+}
+const adminOnly = (u: User) => { if (u.role !== 'admin') throw new Error('You are not authorized to do that.') }
+export function saveItem(u: User, v: { id?: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; fulfillmentGroupId: string | null }) {
+  adminOnly(u)
+  if (!v.name.trim()) throw new Error('Name is required')
+  if (v.fulfillmentGroupId && !db.groups.some((g) => g.id === v.fulfillmentGroupId && g.org === u.org)) throw new Error('Fulfilment group must belong to the same organisation')
+  const ex = v.id ? db.items.find((i) => i.id === v.id && i.org === u.org) : undefined
+  if (v.id && !ex) throw new Error('You are not authorized to do that.')
+  const rec = { name: v.name.trim(), description: v.description, category: v.category.trim() || 'General', requiresApproval: v.requiresApproval, active: v.active, groupId: v.fulfillmentGroupId }
+  if (ex) Object.assign(ex, rec); else db.items.push({ id: `item-${db.items.length + 1}-${db.items.length * 7919}`, org: u.org, fields: [], ...rec })
+  const id = ex?.id ?? db.items[db.items.length - 1].id
+  audit(u.id, `catalog item ${rec.name} ${ex ? 'changed' : 'created'}`); commit(); return id
+}
+export function saveField(u: User, itemId: string, f: Omit<FieldDef, 'id'> & { id?: string }) {
+  adminOnly(u)
+  const it = db.items.find((i) => i.id === itemId && i.org === u.org); if (!it) throw new Error('You are not authorized to do that.')
+  if (!f.label.trim()) throw new Error('Label is required')
+  if (f.kind === 'select' && !(f.options ?? []).length) throw new Error('A select field needs at least one option')
+  const rec = { label: f.label.trim(), kind: f.kind, required: f.required, options: f.kind === 'select' ? f.options : null, position: f.position }
+  const ex = f.id ? it.fields.find((x) => x.id === f.id) : undefined
+  if (ex) Object.assign(ex, rec); else it.fields.push({ id: `fld-${Date.parse(nowIso())}-${it.fields.length}-${Math.round(it.fields.length * 977)}`, ...rec })
+  audit(u.id, `catalog field ${rec.label} saved on ${it.name}`); commit()
+}
+export function deleteField(u: User, id: string) {
+  adminOnly(u)
+  const it = db.items.find((i) => i.org === u.org && i.fields.some((f) => f.id === id)); if (!it) throw new Error('You are not authorized to do that.')
+  it.fields = it.fields.filter((f) => f.id !== id); audit(u.id, `catalog field removed from ${it.name}`); commit()
+}

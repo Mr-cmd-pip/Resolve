@@ -25,10 +25,11 @@ Definer functions run with their owner's rights, so each has `search_path = publ
 | Function | Why it is a definer | Callable by signed-in users |
 |---|---|---|
 | `auth_role`, `is_staff`, `in_group`, `can_see_profile` | RLS helpers; avoid policy recursion | yes (needed by policies) |
-| `reopen_incident` | Reopen within 7 days, checks caller | yes (the one RPC) |
+| `reopen_incident` | Reopen within 7 days, checks caller | yes (RPC) |
+| `submit_request` | The only way to create a service request: validates answers against the item's field definitions, assigns the number, throttles | yes (RPC, signed-in only; `anon` revoked) |
 | `safe_uuid`, `sla_valid_*`, `valid_transition` | Pure helpers used by policies/constraints (not definers) | yes |
 | `set_incident_defaults`, `apply_workflows`, `log_creation`, `check_incident_assignee`, `throttle`, `audit_change`, `check_group_member`, `handle_new_user`, `article_*`, `sla_on_*`, `reject_secrets`, `lock_incident_dates` | Triggers | no (trigger firing does not need EXECUTE) |
-| `next_incident_number`, `sla_*` engine, `sla_tick`, `sla_backfill` | Write tables clients cannot | no |
+| `next_incident_number`, `next_request_number`, `catalog_check_answers`, `catalog_item_guard`, `catalog_field_guard`, `sla_*` engine, `sla_tick`, `sla_backfill` | Write tables clients cannot | no |
 
 Test `clients can execute only the whitelisted functions`: the set of functions `authenticated` can execute equals the list above; `anon` executes none.
 
@@ -54,6 +55,22 @@ Method: write the tests first, run them against migrations 0001–0004, then fix
 | 14 | `anon` could execute helper functions | revoked; allowlist test |
 | 15 | No abuse throttling | 30 incidents/hour and 60 comments+notes/10 min per user (SQLSTATE 53400) |
 | 16 | `liveRepo` queries were not scoped by org, so a user in two orgs saw both mixed | explicit `org_id` filter (RLS remains the control) |
+
+## Phase 3A review: service catalog (migration 0006)
+
+Method as in 2F: tests first (`supabase/tests/catalog.test.ts`, 49 checks), run against 0005, then fix in `0006_service_catalog.sql`. **44 of the 49 failed on 0005**; most only because `submit_request` did not exist yet. The ones that show real gaps in what was already deployed:
+
+| # | Finding on 0005 | Fix in 0006 |
+|---|---|---|
+| 1 | **`service_requests` was client-writable (confirmed by running it).** A requester could insert a request with a number of their choice (`REQ-FORGED`); any agent could update any request, changing `requester_id` and `status` (`REQ-HIJACK`, `closed`). 0005 closed the other Phase 3 tables but missed this one. | Insert/update/delete revoked; the two policies dropped; requests are created only by `submit_request`. |
+| 2 | `fulfillment_group_id` on a catalogue item could name another organisation's group. | `catalog_item_guard` rejects it; `org_id` of an item is immutable. |
+| 3 | Required fields, option lists, dates and types of a request form would have been enforced only in the browser. | `catalog_check_answers` validates on the server; the same 27 cases run against the TypeScript validator and the SQL function and must return identical messages. |
+| 4 | Requesters could list inactive (withdrawn) catalogue items. | Select policy: offered items only, except for admins. |
+| 5 | `catalog_item_fields.org_id` was client-supplied (the reason 0005 closed writes). | `catalog_field_guard` forces it from the parent item; writes re-opened for admins only; an admin of another org cannot add a field to this org's item (tested with both org ids). |
+
+Defects in my own work caught by the tests before anything was applied: a `CHECK` that let a `select` field with no options through (a `NULL` condition passes a CHECK), fixed in 0006 itself because it had not been applied anywhere; and the isolation matrix reading a table the client rightly cannot read (`request_counters`), which now has all client privileges revoked.
+
+Other properties, each tested: unknown, inactive and other-organisation items all return the same message ("That service is not available") so item ids cannot be probed across organisations; a credential in a text answer is rejected; an item's form edited later does not change a submitted request (the question and answer are snapshotted); catalogue and request changes are audited with the real actor; 30 requests per user per hour, counted under a per-user advisory lock so a parallel burst cannot overshoot (unlike the incident throttle, which is not atomic).
 
 ## Throttling
 

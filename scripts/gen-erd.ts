@@ -10,7 +10,7 @@ const DOMAINS: Record<string, string[]> = {
   'SLA and calendars': ['business_calendars', 'calendar_holidays', 'sla_definitions', 'ticket_slas', 'sla_events'],
   'Automation, notifications and audit': ['workflow_rules', 'workflow_execution_logs', 'notifications', 'audit_logs'],
   'Knowledge base': ['knowledge_bases', 'knowledge_articles', 'knowledge_article_versions', 'knowledge_feedback'],
-  'Service catalog and requests (schema only, UI not built)': ['service_catalog_items', 'catalog_item_fields', 'service_requests', 'requested_items', 'fulfillment_tasks', 'approvals'],
+  'Service catalog and requests (approvals and fulfilment: schema only)': ['service_catalog_items', 'catalog_item_fields', 'service_requests', 'requested_items', 'request_counters', 'fulfillment_tasks', 'approvals'],
   'Assets (schema only, UI not built)': ['assets', 'asset_assignments'],
 }
 

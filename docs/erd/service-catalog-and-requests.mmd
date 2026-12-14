@@ -8,6 +8,7 @@ erDiagram
         uuid fulfillment_group_id FK
         jsonb tasks
         bool active
+        text category
     }
     catalog_item_fields {
         uuid id PK
@@ -17,6 +18,7 @@ erDiagram
         text kind
         bool required
         jsonb options
+        int4 position
     }
     service_requests {
         uuid id PK
@@ -33,6 +35,12 @@ erDiagram
         uuid org_id
         uuid item_id FK
         jsonb answers
+        text item_name
+        jsonb details
+    }
+    request_counters {
+        uuid org_id PK
+        int8 last_value
     }
     fulfillment_tasks {
         uuid id PK
@@ -56,6 +64,7 @@ erDiagram
     catalog_item_fields }o--|| service_catalog_items : "item_id"
     fulfillment_tasks }o--o| assignment_groups : "assignment_group_id"
     fulfillment_tasks }o--|| service_requests : "request_id"
+    request_counters |o--|| organizations : "org_id"
     requested_items }o--|| service_catalog_items : "item_id"
     requested_items }o--|| service_requests : "request_id"
     service_catalog_items }o--o| assignment_groups : "fulfillment_group_id"

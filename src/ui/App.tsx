@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, ClipboardList, Inbox, LayoutDashboard, LifeBuoy, LogOut, Moon, Plus, Search, Sun, Timer } from 'lucide-react'
+import { BookOpen, ClipboardList, Inbox, ListChecks, ShoppingBag, LayoutDashboard, LifeBuoy, LogOut, Moon, Plus, Search, Sun, Timer } from 'lucide-react'
 import { clsx } from 'clsx'
 import { isStaffRole, RepoProvider, type Filters, type Repo } from '../data/repo'
 import { demoRepo } from '../data/demoRepo'
@@ -12,9 +12,10 @@ import { Detail } from './Detail'
 import { NewIncident } from './NewIncident'
 import { Knowledge } from './Knowledge'
 import { ConfirmModal } from './Dialog'
+import { Catalog, CatalogAdmin, Requests } from './Catalog'
 
-type Route = { page: 'dash' | 'new' | 'kb' | 'mine' } | { page: 'queue'; filters?: Filters } | { page: 'detail'; id: string }
-const TITLES = { dash: 'Service desk', queue: 'Incidents', new: 'Report an issue', kb: 'Knowledge base', mine: 'My tickets', detail: 'Ticket' }
+type Route = { page: 'dash' | 'new' | 'kb' | 'mine' | 'catalog' | 'requests' | 'catalog-admin' } | { page: 'queue'; filters?: Filters } | { page: 'detail'; id: string }
+const TITLES = { dash: 'Service desk', queue: 'Incidents', new: 'Report an issue', kb: 'Knowledge base', mine: 'My tickets', detail: 'Ticket', catalog: 'Service catalog', requests: 'Requests', 'catalog-admin': 'Manage catalog' }
 
 /** The signed-in application; backend-agnostic (demo or live repo). */
 export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }) {
@@ -35,8 +36,8 @@ export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }
     main.current?.focus()
   }, [route])
   const nav = staff
-    ? ([['dash', 'Dashboard', LayoutDashboard], ['queue', 'Incidents', Inbox], ['kb', 'Knowledge', BookOpen]] as const)
-    : ([['mine', 'My tickets', ClipboardList], ['new', 'Report issue', Plus], ['kb', 'Knowledge', BookOpen]] as const)
+    ? ([['dash', 'Dashboard', LayoutDashboard], ['queue', 'Incidents', Inbox], ['catalog', 'Catalog', ShoppingBag], ['requests', 'Requests', ListChecks], ['kb', 'Knowledge', BookOpen]] as const)
+    : ([['mine', 'My tickets', ClipboardList], ['new', 'Report issue', Plus], ['catalog', 'Catalog', ShoppingBag], ['requests', 'Requests', ListChecks], ['kb', 'Knowledge', BookOpen]] as const)
 
   return (
     <RepoProvider value={repo}>
@@ -75,6 +76,9 @@ export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }
             {(route.page === 'queue' || route.page === 'mine') && <Queue key={route.page === 'queue' ? JSON.stringify(route.filters ?? {}) : 'mine'} initial={route.page === 'queue' ? route.filters : undefined} open={(id) => go({ page: 'detail', id })} mine={route.page === 'mine'} onNew={() => go({ page: 'new' })} />}
             {route.page === 'new' && <NewIncident done={(id) => go({ page: 'detail', id })} />}
             {route.page === 'kb' && <Knowledge />}
+            {route.page === 'catalog' && <Catalog manage={() => go({ page: 'catalog-admin' })} seeRequests={() => go({ page: 'requests' })} />}
+            {route.page === 'requests' && <Requests />}
+            {route.page === 'catalog-admin' && <CatalogAdmin back={() => go({ page: 'catalog' })} />}
             {route.page === 'detail' && <Detail id={route.id} back={() => go({ page: staff ? 'queue' : 'mine' })} />}
           </main>
         </div>

@@ -196,6 +196,7 @@ export type Database = {
           kind: string
           required: boolean | null
           options: Json | null
+          position: number
         }
         Insert: {
           id: string
@@ -205,6 +206,7 @@ export type Database = {
           kind: string
           required?: boolean | null
           options?: Json | null
+          position: number
         }
         Update: {
           id?: string
@@ -214,6 +216,7 @@ export type Database = {
           kind?: string
           required?: boolean | null
           options?: Json | null
+          position?: number
         }
         Relationships: []
       }
@@ -729,6 +732,21 @@ export type Database = {
         }
         Relationships: []
       }
+      request_counters: {
+        Row: {
+          org_id: string
+          last_value: number
+        }
+        Insert: {
+          org_id: string
+          last_value: number
+        }
+        Update: {
+          org_id?: string
+          last_value?: number
+        }
+        Relationships: []
+      }
       requested_items: {
         Row: {
           id: string
@@ -736,6 +754,8 @@ export type Database = {
           org_id: string
           item_id: string
           answers: Json
+          item_name: string | null
+          details: Json
         }
         Insert: {
           id: string
@@ -743,6 +763,8 @@ export type Database = {
           org_id: string
           item_id: string
           answers: Json
+          item_name?: string | null
+          details: Json
         }
         Update: {
           id?: string
@@ -750,6 +772,8 @@ export type Database = {
           org_id?: string
           item_id?: string
           answers?: Json
+          item_name?: string | null
+          details?: Json
         }
         Relationships: []
       }
@@ -819,7 +843,8 @@ export type Database = {
           requires_approval: boolean
           fulfillment_group_id: string | null
           tasks: Json
-          active: boolean | null
+          active: boolean
+          category: string
         }
         Insert: {
           id: string
@@ -829,7 +854,8 @@ export type Database = {
           requires_approval: boolean
           fulfillment_group_id?: string | null
           tasks: Json
-          active?: boolean | null
+          active: boolean
+          category: string
         }
         Update: {
           id?: string
@@ -839,7 +865,8 @@ export type Database = {
           requires_approval?: boolean
           fulfillment_group_id?: string | null
           tasks?: Json
-          active?: boolean | null
+          active?: boolean
+          category?: string
         }
         Relationships: []
       }

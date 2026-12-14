@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { Level, Priority, Role, Status } from '../domain/types'
 import type { SlaState } from '../domain/sla'
+import type { FieldDef, RequestDetail } from '../domain/catalog'
 
 export type Me = { id: string; name: string; email: string; role: Role; orgId: string; groupIds: string[] }
 export const isStaffRole = (r: Role) => r === 'agent' || r === 'group_manager' || r === 'admin'
@@ -18,6 +19,10 @@ export type IncidentDetail = { incident: IncidentRow; timeline: TimelineItem[]; 
 export type Change = { to?: Status; groupId?: string | null; assignee?: string | null; holdReason?: string; resolutionCode?: string; resolutionNotes?: string; cancelReason?: string; expectedVersion: number }
 export type NewIncidentInput = { short: string; description: string; category: string; impact: Level; urgency: Level }
 export type ArticleRow = { id: string; title: string; body: string; category: string; status: 'draft' | 'review' | 'published' | 'retired'; helpful: number | null }
+export type CatalogItem = { id: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; fulfillmentGroupId: string | null; fields: FieldDef[] }
+export type ItemInput = Omit<CatalogItem, 'id' | 'fields'> & { id?: string }
+export type FieldInput = Omit<FieldDef, 'id'> & { id?: string }
+export type RequestRow = { id: string; number: string; status: string; createdAt: string; requesterId: string; requesterName: string; itemName: string; details: RequestDetail[] }
 export const SORT_IDS = ['number', 'priority', 'status', 'createdAt'] as const
 export type SortId = (typeof SORT_IDS)[number]
 export type Sort = { id: SortId; desc: boolean }
@@ -50,6 +55,16 @@ export interface Repo {
   setArticleStatus(id: string, s: ArticleRow['status']): Promise<void>
   views(): Promise<SavedView[]>
   saveView(name: string, filters: Filters, table?: TableConfig): Promise<void>
+  /** Offered services (admins also get inactive ones) with their form fields. */
+  catalog(): Promise<CatalogItem[]>
+  /** Server-validated; answers are keyed by field id. Returns the new request. */
+  submitRequest(itemId: string, answers: Record<string, unknown>): Promise<{ id: string; number: string }>
+  /** `all` is for staff; everyone else only ever receives their own. */
+  requests(all: boolean): Promise<RequestRow[]>
+  /** Admin only. */
+  saveItem(v: ItemInput): Promise<string>
+  saveField(itemId: string, v: FieldInput): Promise<void>
+  deleteField(id: string): Promise<void>
   /** Demo only: moving the clock never exists for live data. */
   advanceClock?(hours: number): void
 }

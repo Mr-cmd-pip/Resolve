@@ -37,6 +37,7 @@ erDiagram
     notifications }o--|| profiles : ""
     priority_rules }o--|| organizations : ""
     profiles |o--|| auth.users : ""
+    request_counters |o--|| organizations : ""
     requested_items }o--|| service_catalog_items : ""
     requested_items }o--|| service_requests : ""
     satisfaction_surveys |o--o| incidents : ""

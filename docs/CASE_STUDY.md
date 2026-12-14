@@ -8,7 +8,7 @@ IT service desks (ServiceNow, Jira Service Management, Freshservice) look simple
 
 ## 2. Scope
 
-Incident lifecycle, assignment groups, requester portal, priority matrix, SLA monitoring, knowledge base, role-based access, two isolated organisations. Built in phases: MVP → real backend and auth → SLA engine → security review → browser tests → UI refinement → deployment readiness. Service catalog, approvals, notifications, attachments, reports and assets were scoped as a later phase and are **not built** (their tables exist, locked against client writes).
+Incident lifecycle, assignment groups, requester portal, priority matrix, SLA monitoring, knowledge base, role-based access, two isolated organisations. Built in phases: MVP → real backend and auth → SLA engine → security review → browser tests → UI refinement → deployment readiness. The service catalog and request submission (Phase 3A) came last, built the same way as the security review. Approvals, fulfilment, notifications, attachments, reports and assets are **not built** (their tables exist, locked against client writes).
 
 **Stack:** React, Vite, TypeScript, Tailwind v4, Supabase (Postgres, Auth, Storage), TanStack Query and Table, dnd-kit, Recharts, Vitest, Playwright, axe-core, Vercel.
 
@@ -34,6 +34,7 @@ Writing tests against the first version of each layer, before fixing it, was the
 | **Security review** (migrations 0001–0004, 33 new checks) | **16 failed.** Examples: a survey could be filed under another organisation and then read by that organisation's staff; clients could rewrite `resolved_at`; staff could assign a new ticket to a non-member; agents could read other people's draft articles through the versions table; tickets inserted as already-closed ran SLA clocks and would have triggered escalations; helper and trigger functions were callable through the API; definer functions lacked `pg_temp` in `search_path`. |
 | **Browser tests** | The demo's query cache was shared between accounts, so one person's cached ticket, including internal work notes, could be shown to the next account that signed in. The incident table made the whole page scroll sideways on phones (screen-reader-only text outside its scroll container). |
 | **Accessibility and cross-browser tests** | Colour-contrast failures in light and dark themes (axe-core); dialogs did not return focus to their opener in Safari, which does not focus buttons on click. |
+| **Service catalog (Phase 3A)** | **44 of 49 new checks failed on the deployed schema**, mostly because the submission function did not exist yet. One gap was real and had been missed by my own security review: `service_requests` was still writable by clients, so a requester could insert a request with a forged number and any agent could reassign or close any request (confirmed by running it). My own tests also caught a `CHECK` that NULL satisfies (a select field with no options got through) and, in the browser suite, an editor that showed stale data after adding a field. |
 | **Live smoke test** | Everything passed once the data existed. One failure was a bug in the check itself (it read a field that does not exist), fixed before reporting. |
 
 Mistakes in the tests themselves were also found and corrected, including a hand-derived London DST expectation (the engine was right, the arithmetic wrong) and a test helper that leaked the previous user's identity into "trusted" operations. Corrections are recorded in [CHANGELOG.md](../CHANGELOG.md) and [SECURITY.md](SECURITY.md).
@@ -42,10 +43,10 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 
 | | |
 |---|---|
-| Schema | 36 tables, 55 foreign keys, 63 RLS policies, 24 triggers; 5 migrations (~870 lines of SQL) |
-| Tests | **162** unit and database tests: 54 unit (domain, SLA time zones, board rules, demo store) and 108 database (security 40, SLA 34, hardening 22, isolation 7, throttling 5) |
-| Browser | 20 brief scenarios + 11 UX scenarios on Chromium, Firefox and WebKit, an axe-core scan of every main screen in two themes, and 9 production-build checks: **108 passed** against the production build; 9 live specs against a real project, all passed |
-| Live | 16 smoke checks against a Supabase dev project, all passed, including 10 concurrent creates with unique numbers and a verified running SLA scheduler |
+| Schema | 37 tables, 56 foreign keys, 61 RLS policies, 29 triggers; 6 migrations |
+| Tests | **239** unit and database tests: 82 unit (domain, SLA time zones, board rules, catalog validation, demo store) and 157 database (catalog 49, security 40, SLA 34, hardening 22, isolation 7, throttling 5) |
+| Browser | 37 scenarios (20 from the brief, 11 UX, 6 catalog) on Chromium, Firefox and WebKit, plus an axe-core scan of every main screen in two themes: **126 passed** against the production build with the Vercel headers and CSP; 9 live specs against a real project passed earlier (before the catalog) |
+| Live | 16 smoke checks against a Supabase dev project, all passed (the 12 catalog checks are written but have not been run: migration 0006 is not applied there yet), including 10 concurrent creates with unique numbers and a verified running SLA scheduler |
 | Code | roughly 2,000 lines of TypeScript in `src/` (including unit tests), 730 lines of database tests, 530 lines of browser tests |
 
 ## 6. Limitations (stated plainly)
@@ -54,7 +55,7 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 - No real users or data; demo accounts share a password and are for a dev project only.
 - Database tests do not run on Supabase itself; storage policies are tested only in the stand-in and there is no upload screen.
 - No screen-reader session; automated accessibility scanning catches only part of the problems.
-- Phase 3 (catalog, approvals, notifications, attachments, reports, assets) is not built; there is no UI for editing calendars or SLA targets; the phone layout scrolls the incident table sideways; ordering within a Kanban column is not supported.
+- Phase 3A (catalog and request submission) is verified in the test database and in the browser, not yet on the live Supabase project. Approvals, fulfilment, notifications, attachments, reports and assets are not built, so a submitted request just sits at "submitted"; there is no UI for editing calendars or SLA targets; the phone layout scrolls the incident table sideways; ordering within a Kanban column is not supported.
 - Throttling counts then inserts, so a parallel burst can overshoot slightly.
 
 ## 7. Next steps
@@ -68,7 +69,7 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 ## 8. Reproduce the evidence
 
 ```bash
-npm test                 # 162 tests
+npm test                 # 239 tests
 npm run e2e              # browser scenarios, 3 browsers
 npm run e2e:prod         # same suite against the production build + headers
 npm run erd              # regenerates docs/ERD.md from the migrations

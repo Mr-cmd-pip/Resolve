@@ -63,6 +63,12 @@ export function demoRepo(userId: string): Repo {
     setArticleStatus: (id, s) => wrap(() => S.setArticleStatus(u, id, s)),
     views: async (): Promise<SavedView[]> => JSON.parse(localStorage.getItem('resolve-demo-views') ?? '[]'),
     saveView: async (name, filters, table) => { const v: SavedView[] = JSON.parse(localStorage.getItem('resolve-demo-views') ?? '[]'); localStorage.setItem('resolve-demo-views', JSON.stringify([...v.filter((x) => x.name !== name), { name, filters, table }])) },
+    catalog: async () => S.itemsFor(u).map((i) => ({ id: i.id, name: i.name, description: i.description, category: i.category, requiresApproval: i.requiresApproval, active: i.active, fulfillmentGroupId: i.groupId, fields: [...i.fields].sort((a, b) => a.position - b.position) })),
+    submitRequest: (itemId, answers) => wrap(() => { const r = S.submitRequest(u, itemId, answers); return { id: r.id, number: r.number } }),
+    requests: async (all) => S.requestsFor(u, all).map((r) => ({ id: r.id, number: r.number, status: r.status, createdAt: r.at, requesterId: r.requester, requesterName: S.userName(r.requester), itemName: r.itemName, details: r.details })),
+    saveItem: (v) => wrap(() => S.saveItem(u, v)),
+    saveField: (itemId, v) => wrap(() => S.saveField(u, itemId, v)),
+    deleteField: (id) => wrap(() => S.deleteField(u, id)),
     advanceClock: (h) => S.advanceClock(h),
   }
 }

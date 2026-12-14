@@ -56,3 +56,11 @@
 - `docs/ERD.md` and `docs/erd/*` (Mermaid, SVG, PNG) generated from the real schema by `npm run erd`: overview plus seven domain diagrams; the generator fails if a table is not mapped to a group.
 - `docs/CASE_STUDY.md` (figures reproducible from the repo; limitations stated). README rewritten with screenshots and current status.
 - Corrected stale claims in README, DATABASE.md and TESTING.md (the app is connected to Supabase; all five migrations are applied to the dev project; the live path and e2e have been run).
+
+## Phase 3A: service catalog and request submission
+- Migration `0006_service_catalog.sql` (+ `apply-0006.sql`, `seed-catalog.sql`): configurable items and form fields, `submit_request` RPC with server-side validation, per-organisation request numbers, snapshot of questions and answers, audit, atomic throttle. **Fixes a gap in the deployed schema: `service_requests` was writable by clients (forged numbers, any agent could rewrite or close any request).**
+- UI: service catalog grouped by category with dynamic forms, My/All requests, admin editor for items and fields; same rules in demo mode (shared validator `src/domain/catalog.ts`).
+- Tests: 77 new unit/database tests (239 total), 6 new browser scenarios (37), catalog screens added to the axe scan, 12 live-smoke checks (skipped until 0006 is applied).
+- Found and fixed while testing: a CHECK that NULL satisfied; an editor that showed stale fields after adding one.
+- Not in this phase: approvals, fulfilment tasks, notifications, attachments (3B–3D).
+

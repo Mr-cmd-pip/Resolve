@@ -2,7 +2,7 @@
 
 | Command | What |
 |---|---|
-| `npm test` | all unit + DB tests (162) |
+| `npm test` | all unit + DB tests (239) |
 | `npm run test:db` | database integration only |
 
 - `src/domain/*.test.ts`, `src/data/store.test.ts`: pure logic, SLA time-zone cases, board rules and the demo store (54).
@@ -12,6 +12,7 @@
 - Baseline: against `0001` alone, 15 of these 33 tests fail (see DATABASE.md).
 
 - `supabase/tests/hardening.test.ts` (22): function/table exposure allowlists, group-scope least privilege, data-integrity findings from the 2F review, privileged-change audit, storage policies, no service-role key in `src/`. Baseline against 0001–0004: most of its checks failed (see docs/SECURITY.md).
+- `supabase/tests/catalog.test.ts` (49, Phase 3A): direct request writes closed, `submit_request`, the 27 shared answer cases (`src/domain/catalogCases.ts`, also run against the TypeScript validator in `src/domain/catalog.test.ts`), visibility, admin-only configuration, cross-org field injection, throttle, audit, `seed-catalog.sql` idempotence. Baseline on 0005: 44 of 49 fail (see SECURITY.md).
 - `supabase/tests/isolation.test.ts` (7): two-organisation read/write matrix over every table.
 - `supabase/tests/ratelimit.test.ts` (5): per-user throttling and gap-free, unique numbering after rollback.
 `UP_TO=0004_sla_engine.sql npx vitest run supabase/tests/hardening.test.ts` re-runs the review against the older migrations.

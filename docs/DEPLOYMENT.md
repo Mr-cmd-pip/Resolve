@@ -6,12 +6,12 @@ Resolve is a static single-page app (Vite build in `dist/`) that talks to Supaba
 
 | | |
 |---|---|
-| Verified here | Production build; `vercel.json` headers and SPA rewrite served by `scripts/serve-dist.mjs`; the full browser suite (108 tests, 3 browsers) and the live specs against that build under the CSP; no secret key or JWT in the bundle |
+| Verified here | Production build; `vercel.json` headers and SPA rewrite served by `scripts/serve-dist.mjs`; the full browser suite (126 tests, 3 browsers) and the live specs against that build under the CSP; no secret key or JWT in the bundle |
 | **Not done** | An actual deployment. It needs your Vercel account (and a GitHub remote for the dashboard route). Nothing below has been run on Vercel itself. |
 
 ## 1. Prepare Supabase
 
-1. Apply migrations `0001`–`0005` and the seed as described in the README (already done for the dev project).
+1. Apply migrations `0001`–`0006` and the seeds as described in the README. For the dev project `0001`–`0005` are applied; **`0006` (service catalog) still has to be run** (`supabase/apply-0006.sql`, then `supabase/seed-catalog.sql`), and then `scripts/live-smoke.ts` proves it: its 12 catalog checks are reported as SKIP until the catalog exists.
 2. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up" unless you want open registration.
 3. **Authentication → URL Configuration** (after you know the Vercel URL):
    - *Site URL*: `https://YOUR-PROJECT.vercel.app` (or your custom domain)

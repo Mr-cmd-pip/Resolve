@@ -8,7 +8,7 @@ const inc = (like: string) => one(`select * from incidents where short_descripti
 beforeAll(async () => { db = await makeDb(process.env.UP_TO ? { upTo: process.env.UP_TO } : {}) })
 
 describe('function & table exposure', () => {
-  const ALLOWED = ['auth_role', 'can_see_profile', 'in_group', 'is_staff', 'reopen_incident', 'safe_uuid', 'sla_valid_hours', 'sla_valid_tz', 'sla_valid_window', 'valid_transition']
+  const ALLOWED = ['auth_role', 'can_see_profile', 'in_group', 'is_staff', 'reopen_incident', 'safe_uuid', 'submit_request', 'sla_valid_hours', 'sla_valid_tz', 'sla_valid_window', 'valid_transition']
   it('clients can execute only the whitelisted functions; anon none', async () => {
     const authd = (await admin(db, `select p.proname n from pg_proc p where p.pronamespace='public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute') order by 1`)).map((r) => r.n)
     expect(authd.filter((n) => !ALLOWED.includes(n))).toEqual([])
@@ -22,7 +22,7 @@ describe('function & table exposure', () => {
   it('RLS is enabled on every public table; only the counter table has no policy', async () => {
     expect(await admin(db, `select relname from pg_class where relnamespace='public'::regnamespace and relkind='r' and not relrowsecurity`)).toEqual([])
     const nopol = (await admin(db, `select c.relname from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' and not exists (select 1 from pg_policy p where p.polrelid=c.oid)`)).map((r) => r.relname)
-    expect(nopol).toEqual(['incident_counters'])
+    expect(nopol).toEqual(['incident_counters', 'request_counters'])
   })
   it('anon cannot read or write any table', async () => {
     const tables = (await admin(db, `select tablename from pg_tables where schemaname='public'`)).map((r) => r.tablename)
@@ -30,7 +30,7 @@ describe('function & table exposure', () => {
     expect(await code(q(db, null, `insert into incidents (org_id,caller_id,short_description,category,impact,urgency,priority) values ($1,$2,'x','x',1,1,'P1')`, [ORG_A, U.emma]))).toBe('42501')
   })
   it('Phase 3 tables that trust client org_id are closed to client writes until they are rebuilt', async () => {
-    for (const t of ['fulfillment_tasks', 'requested_items', 'approvals', 'asset_assignments', 'catalog_item_fields'])
+    for (const t of ['fulfillment_tasks', 'requested_items', 'approvals', 'asset_assignments', 'service_requests']) // catalog_item_fields was reopened in 0006 behind an org-forcing trigger (catalog.test.ts)
       for (const sql of [`insert into ${t} select * from ${t} limit 0`, `update ${t} set org_id = org_id`, `delete from ${t}`]) expect([t, sql.split(' ')[0], await code(q(db, U.alex, sql))]).toEqual([t, sql.split(' ')[0], '42501'])
   })
   it('notifications: users may mark read but not rewrite the message', async () => {

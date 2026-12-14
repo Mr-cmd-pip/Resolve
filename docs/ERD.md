@@ -2,7 +2,7 @@
 
 > **Generated** by `npm run erd` from the migrations in `supabase/migrations/` (applied to PostgreSQL in PGlite, then read from the system catalogs). Do not edit by hand; re-run after a migration.
 
-**36 tables · 55 foreign keys · 63 RLS policies · 24 triggers** (public schema). `profiles.id` also references Supabase's `auth.users`, which is outside this schema.
+**37 tables · 56 foreign keys · 61 RLS policies · 29 triggers** (public schema). `profiles.id` also references Supabase's `auth.users`, which is outside this schema.
 
 Notation: `}o--||` many-to-one, `}o--o|` many-to-one with the FK nullable, `|o--||` one-to-one. PK/FK marks key columns. Entities shown without columns are neighbours from another group.
 
@@ -385,8 +385,8 @@ erDiagram
 | `knowledge_article_versions` | 1 | 0 |
 | `knowledge_feedback` | 2 | 0 |
 
-## Service catalog and requests (schema only, UI not built)
-![Service catalog and requests (schema only, UI not built)](erd/service-catalog-and-requests.png)
+## Service catalog and requests (approvals and fulfilment: schema only)
+![Service catalog and requests (approvals and fulfilment: schema only)](erd/service-catalog-and-requests.png)
 
 <details><summary>Mermaid source</summary>
 
@@ -401,6 +401,7 @@ erDiagram
         uuid fulfillment_group_id FK
         jsonb tasks
         bool active
+        text category
     }
     catalog_item_fields {
         uuid id PK
@@ -410,6 +411,7 @@ erDiagram
         text kind
         bool required
         jsonb options
+        int4 position
     }
     service_requests {
         uuid id PK
@@ -426,6 +428,12 @@ erDiagram
         uuid org_id
         uuid item_id FK
         jsonb answers
+        text item_name
+        jsonb details
+    }
+    request_counters {
+        uuid org_id PK
+        int8 last_value
     }
     fulfillment_tasks {
         uuid id PK
@@ -449,6 +457,7 @@ erDiagram
     catalog_item_fields }o--|| service_catalog_items : "item_id"
     fulfillment_tasks }o--o| assignment_groups : "assignment_group_id"
     fulfillment_tasks }o--|| service_requests : "request_id"
+    request_counters |o--|| organizations : "org_id"
     requested_items }o--|| service_catalog_items : "item_id"
     requested_items }o--|| service_requests : "request_id"
     service_catalog_items }o--o| assignment_groups : "fulfillment_group_id"
@@ -460,10 +469,11 @@ erDiagram
 
 | Table | RLS policies | Triggers |
 |---|---|---|
-| `service_catalog_items` | 2 | 0 |
-| `catalog_item_fields` | 2 | 0 |
-| `service_requests` | 3 | 0 |
+| `service_catalog_items` | 2 | 2 |
+| `catalog_item_fields` | 2 | 2 |
+| `service_requests` | 1 | 1 |
 | `requested_items` | 2 | 0 |
+| `request_counters` | 0 | 0 |
 | `fulfillment_tasks` | 2 | 0 |
 | `approvals` | 2 | 0 |
 

@@ -1,6 +1,6 @@
 # Database
 
-Migrations (apply in order, all applied to the dev Supabase project): `0001_schema.sql` (RLS, numbering), `0002_security_hardening.sql` (fixes below + `saved_views`), `0003_workflows_and_secrets.sql`, `0004_sla_engine.sql`, `0005_security_review.sql` (see SECURITY.md). 36 tables in total; diagrams in [ERD.md](ERD.md). Applied migrations are never edited: every fix is a new file.
+Migrations (apply in order, all applied to the dev Supabase project): `0001_schema.sql` (RLS, numbering), `0002_security_hardening.sql` (fixes below + `saved_views`), `0003_workflows_and_secrets.sql`, `0004_sla_engine.sql`, `0005_security_review.sql` and `0006_service_catalog.sql` (see SECURITY.md; 0006 is applied to the dev project only after you run it, see below). 37 tables in total; diagrams in [ERD.md](ERD.md). Applied migrations are never edited: every fix is a new file.
 
 ## Defects found by running 0001 on real PostgreSQL (all fixed in 0002)
 | Severity | Defect |
@@ -23,16 +23,17 @@ All SECURITY DEFINER functions pin `search_path` (tested).
 ## Known gaps
 - The test engine is PGlite, not Supabase: stubbed `auth`/`storage`, single connection. Concurrent numbering is covered only by the live smoke test (10 parallel creates, all unique), not by a load test.
 - Storage policies are tested in the stand-in only; there is no upload UI yet.
-- The service catalog, request, approval, fulfillment and asset tables exist but client writes are revoked until Phase 3 rebuilds them with org-checking triggers.
+- The catalogue, request submission and its snapshot are built (0006). Approvals, fulfilment tasks and assets exist as tables but client writes stay revoked until they are rebuilt with org-checking triggers. Requests stay in status `submitted`; "requires approval" is recorded but not yet enforced.
+- `requested_items.answers` keeps raw answers keyed by field id; `details` is the readable snapshot. Deleting a catalogue item that has requests is blocked by its foreign key: switch it off instead.
 - Child tables hold `org_id` without a foreign key to `organizations` (see ERD.md); consistency is enforced by policies and triggers.
 - Article view counters are not tracked. Priority-rule edits are not re-applied to open tickets. No UI edits calendars or SLA targets.
 
 ## Applying to a Supabase project (the sequence that was used and verified on the dev project)
 Use a **new empty dev project**, never production data.
 1. Database → Extensions: enable `pg_cron` (before step 2, or SLA breach checks are not scheduled).
-2. SQL editor, one query tab each, in order: `supabase/apply-all.sql` (0001+0002), `apply-0003.sql`, `apply-0004.sql`, `apply-0005.sql`. The editor warns about "destructive operations" because the migrations drop and recreate policies; that is expected. Don't re-run a file after a partial failure: read the error first.
+2. SQL editor, one query tab each, in order: `supabase/apply-all.sql` (0001+0002), `apply-0003.sql`, `apply-0004.sql`, `apply-0005.sql`, `apply-0006.sql`. The editor warns about "destructive operations" because the migrations drop and recreate policies; that is expected. Don't re-run a file after a partial failure: read the error first.
 3. Create the demo auth users: `SUPABASE_SERVICE_ROLE_KEY=… DEMO_PASSWORD='…' npx tsx scripts/seed-users.ts` (key and password stay in your terminal; never in a `VITE_` variable).
-4. Run `supabase/seed.sql` once in the SQL editor (it is not idempotent).
+4. Run `supabase/seed.sql` once in the SQL editor (it is not idempotent). Then, for the sample catalogue, `supabase/seed-catalog.sql` (safe to repeat; tested twice in a row).
 5. `select jobname, schedule, active from cron.job;` should list `resolve-sla-tick`.
 6. Run the Security Advisor (Advisors in the dashboard) and `scripts/live-smoke.ts`.
 7. Turn off public sign-ups.

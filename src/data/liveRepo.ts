@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { SlaState } from '../domain/sla'
 import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
 import type { Priority, Status } from '../domain/types'
-import { isStaffRole, SORT_IDS, type ArticleRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
+import type { FieldDef } from '../domain/catalog'
+import { isStaffRole, SORT_IDS, type ArticleRow, type CatalogItem, type RequestRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Embedded selects are not expressible with the generated types (no relationship metadata), so rows are typed locally.
@@ -12,7 +13,7 @@ const one = <T,>(x: T | T[] | null | undefined): T | undefined => (Array.isArray
 export function fail(e: { code?: string; message: string }): never {
   if (e.code === '40001') throw new Error('This incident was changed by someone else. Reload to see the latest.')
   if (e.code === '42501') throw new Error('You are not authorized to do that.')
-  if (e.code === '22023') throw new Error(e.message)
+  if (e.code === '22023' || e.code === 'P0002' || e.code === '53400') throw new Error(e.message) // validation, 'not available', rate limit: all written for users
   if (e.code === '23505') throw new Error('That already exists.')
   if (e.code === 'P0001') throw new Error(e.message) // our triggers' own RAISE messages are written for users
   throw new Error('Something went wrong. Please try again.') // never surface raw DB errors
@@ -149,6 +150,37 @@ export function liveRepo(sb0: SupabaseClient<any>, me: Me): Repo {
         f.forEach((x) => counts.set(x.article_id, (counts.get(x.article_id) ?? 0) + 1))
       } else counts = new Map()
       return a.map((x): ArticleRow => ({ id: x.id, title: x.title, body: x.body_html, category: x.category ?? '', status: x.status, helpful: staff || me.role === 'knowledge_manager' ? counts.get(x.id) ?? 0 : null }))
+    },
+    async catalog() {
+      const d = ok(await sb.from('service_catalog_items').select('id, name, description, category, requires_approval, active, fulfillment_group_id, catalog_item_fields(id, label, kind, required, options, position)').eq('org_id', me.orgId).order('category').order('name')) as any[]
+      return d.map((i): CatalogItem => ({ id: i.id, name: i.name, description: i.description ?? '', category: i.category, requiresApproval: i.requires_approval, active: i.active, fulfillmentGroupId: i.fulfillment_group_id,
+        fields: ((i.catalog_item_fields ?? []) as any[]).map((f): FieldDef => ({ id: f.id, label: f.label, kind: f.kind, required: !!f.required, options: f.options, position: f.position })).sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1)) }))
+    },
+    async submitRequest(itemId, answers) {
+      const r = await sb.rpc('submit_request', { p_item: itemId, p_answers: answers }); if (r.error) fail(r.error)
+      return { id: (r.data as any).id, number: (r.data as any).number }
+    },
+    async requests(all) {
+      let q = sb.from('service_requests').select('id, number, status, created_at, requester_id, requester:profiles!service_requests_requester_id_fkey(full_name), requested_items(item_name, details)').eq('org_id', me.orgId).order('created_at', { ascending: false }).limit(200)
+      if (!all || !staff) q = q.eq('requester_id', me.id)
+      return (ok(await q) as any[]).map((r): RequestRow => ({ id: r.id, number: r.number, status: r.status, createdAt: r.created_at, requesterId: r.requester_id, requesterName: one<any>(r.requester)?.full_name ?? '—',
+        itemName: one<any>(r.requested_items)?.item_name ?? '', details: one<any>(r.requested_items)?.details ?? [] }))
+    },
+    async saveItem(v) {
+      const row = { name: v.name.trim(), description: v.description, category: v.category.trim() || 'General', requires_approval: v.requiresApproval, active: v.active, fulfillment_group_id: v.fulfillmentGroupId }
+      if (!row.name) throw new Error('Name is required')
+      if (v.id) { const d = ok(await sb.from('service_catalog_items').update(row).eq('id', v.id).select('id')) as any[]; if (!d.length) throw new Error('You are not authorized to do that.'); return v.id }
+      return (ok(await sb.from('service_catalog_items').insert({ ...row, org_id: me.orgId }).select('id').single()) as any).id
+    },
+    async saveField(itemId, v) {
+      if (!v.label.trim()) throw new Error('Label is required')
+      if (v.kind === 'select' && !(v.options ?? []).length) throw new Error('A select field needs at least one option')
+      const row = { label: v.label.trim(), kind: v.kind, required: v.required, options: v.kind === 'select' ? v.options : null, position: v.position }
+      if (v.id) { const d = ok(await sb.from('catalog_item_fields').update(row).eq('id', v.id).select('id')) as any[]; if (!d.length) throw new Error('You are not authorized to do that.'); return }
+      ok(await sb.from('catalog_item_fields').insert({ ...row, item_id: itemId, org_id: me.orgId }).select('id'))
+    },
+    async deleteField(id) {
+      const d = ok(await sb.from('catalog_item_fields').delete().eq('id', id).select('id')) as any[]; if (!d.length) throw new Error('You are not authorized to do that.')
     },
     async articleHelpful(id) {
       const r = await sb.from('knowledge_feedback').insert({ article_id: id, org_id: me.orgId, user_id: me.id, helpful: true })

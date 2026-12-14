@@ -10,7 +10,7 @@ const count = async (t: string, org: string) => Number((await admin(db, `select 
 
 beforeAll(async () => {
   db = await makeDb(process.env.UP_TO ? { upTo: process.env.UP_TO } : {})
-  orgTables = (await admin(db, `select table_name t from information_schema.columns where table_schema='public' and column_name='org_id' and table_name in (select tablename from pg_tables where schemaname='public') order by 1`)).map((r) => r.t)
+  orgTables = (await admin(db, `select table_name t from information_schema.columns where table_schema='public' and column_name='org_id' and table_name in (select tablename from pg_tables where schemaname='public') and has_table_privilege('authenticated', format('public.%I', table_name), 'select') order by 1`)).map((r) => r.t)
   // give org A a notification, an asset, an attachment row etc. so more tables are populated
   await admin(db, `insert into notifications (org_id,user_id,kind,body) values ($1,$2,'test','hello')`, [ORG_A, U.emma])
   await admin(db, `insert into assets (org_id,kind,name) values ($1,'computer','Laptop')`, [ORG_A])
