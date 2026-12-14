@@ -1,0 +1,45 @@
+erDiagram
+    knowledge_bases {
+        uuid id PK
+        uuid org_id FK
+        text name
+    }
+    knowledge_articles {
+        uuid id PK
+        uuid org_id FK
+        uuid kb_id FK
+        text title
+        text body_html
+        text category
+        text status
+        int4 version
+        uuid author_id FK
+        uuid_array related_incident_ids
+        int4 view_count
+        tsvector fts
+        timestamptz updated_at
+    }
+    knowledge_article_versions {
+        int8 id PK
+        uuid article_id FK
+        uuid org_id
+        int4 version
+        text title
+        text body_html
+        uuid edited_by
+        timestamptz at
+    }
+    knowledge_feedback {
+        int8 id PK
+        uuid article_id FK
+        uuid org_id
+        uuid user_id FK
+        bool helpful
+    }
+    knowledge_article_versions }o--o| knowledge_articles : "article_id"
+    knowledge_articles }o--o| profiles : "author_id"
+    knowledge_articles }o--o| knowledge_bases : "kb_id"
+    knowledge_articles }o--|| organizations : "org_id"
+    knowledge_bases }o--|| organizations : "org_id"
+    knowledge_feedback }o--o| knowledge_articles : "article_id"
+    knowledge_feedback }o--o| profiles : "user_id"

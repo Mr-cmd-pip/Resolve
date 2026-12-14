@@ -51,3 +51,8 @@
 - `.env.example` (and `.gitignore` fixed so it is not ignored), favicon, Open Graph image and metadata, `ErrorBoundary`, `docs/DEPLOYMENT.md`.
 - `scripts/serve-dist.mjs` serves `dist/` with those headers; `npm run e2e:prod` runs the browser suite against the production build (108 passed), including live sign-in under the CSP, headers, deep-link fallback and a no-secret-in-bundle check.
 - **Not deployed:** requires the owner's Vercel account. The Git repository exists but the 2A–2I work is uncommitted.
+
+## Documentation pass
+- `docs/ERD.md` and `docs/erd/*` (Mermaid, SVG, PNG) generated from the real schema by `npm run erd`: overview plus seven domain diagrams; the generator fails if a table is not mapped to a group.
+- `docs/CASE_STUDY.md` (figures reproducible from the repo; limitations stated). README rewritten with screenshots and current status.
+- Corrected stale claims in README, DATABASE.md and TESTING.md (the app is connected to Supabase; all five migrations are applied to the dev project; the live path and e2e have been run).

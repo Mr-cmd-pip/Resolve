@@ -1,7 +1,6 @@
 # Database
 
-Migrations (apply in order): `0001_schema.sql` (35 tables, RLS, numbering), `0002_security_hardening.sql` (fixes below + `saved_views`).
-`0001` was never applied to a hosted database, but it is kept as-is; all fixes live in `0002`.
+Migrations (apply in order, all applied to the dev Supabase project): `0001_schema.sql` (RLS, numbering), `0002_security_hardening.sql` (fixes below + `saved_views`), `0003_workflows_and_secrets.sql`, `0004_sla_engine.sql`, `0005_security_review.sql` (see SECURITY.md). 36 tables in total; diagrams in [ERD.md](ERD.md). Applied migrations are never edited: every fix is a new file.
 
 ## Defects found by running 0001 on real PostgreSQL (all fixed in 0002)
 | Severity | Defect |
@@ -21,17 +20,22 @@ Migrations (apply in order): `0001_schema.sql` (35 tables, RLS, numbering), `000
 `memberships(org_id,user_id,role)` is the only source of authority; only an org admin (not for their own row) can write it. Sign-up creates a profile only (`handle_new_user`). SLA, workflow, audit, history and counter tables have no client write policies/privileges; they are written by definer triggers or the service role.
 All SECURITY DEFINER functions pin `search_path` (tested).
 
-## Not yet done / known gaps
-- Not applied to a real Supabase project; TypeScript types not generated (needs a project): see owner steps.
-- Concurrent numbering uses an upsert row lock (correct by design) but the test engine is single-connection, so concurrency itself is **unproven**; run a parallel load test on Supabase.
-- `business_calendars` still stores a fixed UTC offset (Phase 2E replaces it with an IANA zone).
-- Storage-object policies, article view counters, notifications and SLA writes are untested/unimplemented.
-- Priority-rule edits by an admin aren't re-applied to open tickets.
+## Known gaps
+- The test engine is PGlite, not Supabase: stubbed `auth`/`storage`, single connection. Concurrent numbering is covered only by the live smoke test (10 parallel creates, all unique), not by a load test.
+- Storage policies are tested in the stand-in only; there is no upload UI yet.
+- The service catalog, request, approval, fulfillment and asset tables exist but client writes are revoked until Phase 3 rebuilds them with org-checking triggers.
+- Child tables hold `org_id` without a foreign key to `organizations` (see ERD.md); consistency is enforced by policies and triggers.
+- Article view counters are not tracked. Priority-rule edits are not re-applied to open tickets. No UI edits calendars or SLA targets.
 
-## Owner steps (needs your Supabase account)
-1. `brew install supabase/tap/supabase && supabase login`
-2. `supabase init` (if no `config.toml`), `supabase link --project-ref <ref>`; prefer a **new empty dev project**.
-3. `supabase db push` (applies 0001, 0002).
-4. `supabase gen types typescript --linked > src/data/database.types.ts`
-5. Create the demo auth users with the fixed ids from `supabase/tests/ids.ts` (Phase 2B adds `scripts/seed-users`), then run `supabase/seed.sql` in the SQL editor.
-6. Run the Supabase security/performance advisors and fix any warnings.
+## Applying to a Supabase project (the sequence that was used and verified on the dev project)
+Use a **new empty dev project**, never production data.
+1. Database → Extensions: enable `pg_cron` (before step 2, or SLA breach checks are not scheduled).
+2. SQL editor, one query tab each, in order: `supabase/apply-all.sql` (0001+0002), `apply-0003.sql`, `apply-0004.sql`, `apply-0005.sql`. The editor warns about "destructive operations" because the migrations drop and recreate policies; that is expected. Don't re-run a file after a partial failure: read the error first.
+3. Create the demo auth users: `SUPABASE_SERVICE_ROLE_KEY=… DEMO_PASSWORD='…' npx tsx scripts/seed-users.ts` (key and password stay in your terminal; never in a `VITE_` variable).
+4. Run `supabase/seed.sql` once in the SQL editor (it is not idempotent).
+5. `select jobname, schedule, active from cron.job;` should list `resolve-sla-tick`.
+6. Run the Security Advisor (Advisors in the dashboard) and `scripts/live-smoke.ts`.
+7. Turn off public sign-ups.
+
+Types: `npx tsx scripts/gen-types.ts` generates `src/data/database.types.ts` from the migrations (it can be replaced by `supabase gen types` once the CLI is logged in). ERD: `npm run erd`.
+

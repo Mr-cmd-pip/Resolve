@@ -1,0 +1,21 @@
+erDiagram
+    assets {
+        uuid id PK
+        uuid org_id FK
+        text kind
+        text name
+        text serial
+        text status
+        date warranty_until
+    }
+    asset_assignments {
+        uuid id PK
+        uuid asset_id FK
+        uuid org_id
+        uuid user_id FK
+        timestamptz from_at
+        timestamptz to_at
+    }
+    asset_assignments }o--o| assets : "asset_id"
+    asset_assignments }o--o| profiles : "user_id"
+    assets }o--|| organizations : "org_id"

@@ -1,0 +1,41 @@
+erDiagram
+    workflow_rules {
+        uuid id PK
+        uuid org_id FK
+        text name
+        text trigger
+        jsonb condition
+        jsonb action
+        bool active
+    }
+    workflow_execution_logs {
+        int8 id PK
+        uuid org_id
+        uuid rule_id FK
+        uuid ticket_id
+        text event_id
+        timestamptz at
+    }
+    notifications {
+        uuid id PK
+        uuid org_id
+        uuid user_id FK
+        text kind
+        uuid ref_id
+        text body
+        timestamptz read_at
+        timestamptz created_at
+    }
+    audit_logs {
+        int8 id PK
+        uuid org_id
+        uuid actor_id
+        text action
+        text entity
+        text entity_id
+        jsonb detail
+        timestamptz at
+    }
+    notifications }o--|| profiles : "user_id"
+    workflow_execution_logs }o--o| workflow_rules : "rule_id"
+    workflow_rules }o--|| organizations : "org_id"

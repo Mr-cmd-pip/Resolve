@@ -1,0 +1,38 @@
+erDiagram
+    organizations {
+        uuid id PK
+        text name
+        timestamptz created_at
+    }
+    profiles {
+        uuid id PK
+        text full_name
+        text email
+    }
+    memberships {
+        uuid org_id PK
+        uuid user_id PK
+        user_role role
+        uuid department_id
+    }
+    departments {
+        uuid id PK
+        uuid org_id FK
+        text name
+    }
+    assignment_groups {
+        uuid id PK
+        uuid org_id FK
+        text name
+    }
+    group_members {
+        uuid group_id PK
+        uuid user_id PK
+    }
+    assignment_groups }o--|| organizations : "org_id"
+    departments }o--|| organizations : "org_id"
+    group_members }o--|| assignment_groups : "group_id"
+    group_members }o--|| profiles : "user_id"
+    memberships }o--|| organizations : "org_id"
+    memberships }o--|| profiles : "user_id"
+    profiles |o--|| auth.users : "id"

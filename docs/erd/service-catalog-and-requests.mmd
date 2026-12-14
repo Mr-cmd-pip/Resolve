@@ -1,0 +1,64 @@
+erDiagram
+    service_catalog_items {
+        uuid id PK
+        uuid org_id FK
+        text name
+        text description
+        bool requires_approval
+        uuid fulfillment_group_id FK
+        jsonb tasks
+        bool active
+    }
+    catalog_item_fields {
+        uuid id PK
+        uuid item_id FK
+        uuid org_id
+        text label
+        text kind
+        bool required
+        jsonb options
+    }
+    service_requests {
+        uuid id PK
+        uuid org_id FK
+        text number
+        uuid requester_id FK
+        text status
+        text rejection_reason
+        timestamptz created_at
+    }
+    requested_items {
+        uuid id PK
+        uuid request_id FK
+        uuid org_id
+        uuid item_id FK
+        jsonb answers
+    }
+    fulfillment_tasks {
+        uuid id PK
+        uuid request_id FK
+        uuid org_id
+        text title
+        uuid assignment_group_id FK
+        text status
+    }
+    approvals {
+        uuid id PK
+        uuid request_id FK
+        uuid org_id
+        uuid approver_id FK
+        text decision
+        text reason
+        timestamptz decided_at
+    }
+    approvals }o--|| profiles : "approver_id"
+    approvals }o--|| service_requests : "request_id"
+    catalog_item_fields }o--|| service_catalog_items : "item_id"
+    fulfillment_tasks }o--o| assignment_groups : "assignment_group_id"
+    fulfillment_tasks }o--|| service_requests : "request_id"
+    requested_items }o--|| service_catalog_items : "item_id"
+    requested_items }o--|| service_requests : "request_id"
+    service_catalog_items }o--o| assignment_groups : "fulfillment_group_id"
+    service_catalog_items }o--|| organizations : "org_id"
+    service_requests }o--|| organizations : "org_id"
+    service_requests }o--|| profiles : "requester_id"

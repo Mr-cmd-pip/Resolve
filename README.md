@@ -1,53 +1,42 @@
-# Resolve — IT service desk (MVP)
+# Resolve — IT service desk
 
-Incident lifecycle, assignment groups, requester portal, priority matrix, business-hour SLA monitoring, knowledge base.
-Fictional org "Acme Corp" with 8 demo accounts (pick one on the login screen; there are no passwords).
+An IT service management app (incidents, assignment groups, SLA clocks, knowledge base) in the spirit of ServiceNow, Jira Service Management and Freshservice. A **portfolio project**: it has no real users or customers, and all data is fictional. Its point is the engineering: rules that matter (lifecycle, privacy, tenant isolation, SLA timing) are enforced **in the database**, then tested.
 
-```
+![Service desk dashboard](docs/img/dashboard.png)
+
+| Kanban board with lifecycle rules | Ticket page | Phone |
+|---|---|---|
+| ![Board](docs/img/board.png) | ![Ticket](docs/img/ticket.png) | ![Mobile](docs/img/mobile.png) |
+
+## What works
+- **Incident lifecycle:** new → assigned → in progress → on hold → resolved → closed (and cancelled), with required fields per step, a 7-day reopen window and an optimistic version lock. Enforced by Postgres triggers; the UI mirrors it.
+- **Priority** from an impact × urgency matrix, calculated by the server, with audited overrides that need a reason.
+- **Roles:** requester, agent, group manager, admin, knowledge manager. Requesters see only their tickets and never internal work notes. Two organisations are isolated from each other by row-level security.
+- **SLA engine:** business-hours clocks with IANA time zones, holidays and half days, pause/resume, reopen, priority changes, warn/breach notifications once each, run by `pg_cron` every minute. Cross-checked against a TypeScript implementation on shared DST cases.
+- **Workflow rules** (auto-routing), **credential rejection** (tickets can't store passwords or keys), audit log, per-user throttling.
+- **UI:** sortable/pageable incident table, saved views, Kanban board (drag with the mouse, keyboard, or a "Move to" list; invalid moves are not offered), accessible dialogs, light/dark theme, responsive.
+- **Knowledge base** with approval flow and suggestions while reporting an issue.
+- **Two modes:** *live* (Supabase Auth + Postgres) and *demo* (sample data kept in the browser only, no sign-in), isolated from each other.
+
+## Run it
+```bash
 npm install
-npm run dev      # http://localhost:5173
-npm run e2e      # 20 browser scenarios x 3 browsers (demo mode)
-npm test         # 162 unit + database tests (unit + database + SQL/TS SLA parity)
-npm run build
+npm run dev          # http://localhost:5173 : choose "Open the demo", no setup needed
 ```
+Live mode needs a Supabase project: copy `.env.example` to `.env.local`, apply `supabase/migrations/0001`–`0005` and `seed.sql`, create users with `scripts/seed-users.ts` (details in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/DATABASE.md](docs/DATABASE.md)). Turn **off** public sign-ups in the Supabase dashboard.
 
-## Sign-in
-Live accounts use Supabase Auth (`.env.local`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). Users are provisioned by an admin (see `scripts/seed-users.ts`); there is no self-signup UI. **Turn off public sign-ups** in the dashboard (Auth → Sign In / Providers → Email). After sign-in, live accounts currently reach an account page only; incident data is wired in Phase 2C. The login page also offers a clearly labelled, isolated **demo mode** (local data, no database access).
+## Verification (what was actually run)
+| | |
+|---|---|
+| `npm test` | **162** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
+| `npm run e2e` | 31 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
+| `npm run e2e:prod` | the same suite against the production build behind the Vercel headers/CSP (108 passed) |
+| `scripts/live-smoke.ts` | 16 checks against a real Supabase dev project: all passed, including 10 parallel creates and the running SLA scheduler |
 
-## What is real and what is not
-- **Domain logic** (`src/domain`): priority matrix + audited override, lifecycle validation, SLA engine, workflow engine. Tested.
-- **UI runs on an in-memory demo store** (`src/data/store.ts`, saved to localStorage) that enforces the same rules. It is **not connected to Supabase**.
-- **`supabase/migrations/`** `0001` + `0002`: 36 tables, RLS, numbering, version lock, DB-enforced lifecycle, audit. **Executed and tested on real PostgreSQL (PGlite)**, 33 security tests: see `docs/DATABASE.md`. **Not yet applied to a hosted Supabase project**; the app still does not use it.
+Limits: the database tests use PGlite with stubbed `auth`/`storage`, not Supabase itself; accessibility has had an automated scan but no screen-reader session; nothing has been deployed to Vercel yet. See [docs/TESTING.md](docs/TESTING.md).
 
-## Not built (from the brief)
-Service catalog / requests / approvals / fulfillment UI, assets UI, notifications, reports beyond the dashboard, Edge Functions (server-side workflows, SLA ticker, rate limiting), file upload UI, shadcn/ui, dnd-kit (board is read-only: moves need required fields), TanStack Query/Table, Playwright and RLS/isolation tests (need a live database), Vercel config, ERD diagram image.
+## Not built
+Service catalog, requests and approvals, notification centre, file-upload UI, reports beyond the dashboard, asset management (the schema exists, client writes to those tables are deliberately closed until they are rebuilt), calendar/SLA-target editing UI, a screen-reader pass, shadcn/ui. The phone layout scrolls the incident table sideways, so priority and status are off-screen without scrolling.
 
-## Architecture
-React + Vite SPA → (target) Supabase Auth/Postgres(RLS)/Storage; Edge Functions with the service role own SLA events, workflow execution and audit writes (no client insert policies exist for them).
-Org isolation: every table has `org_id`; policies call `auth_role(org_id)`. Requesters cannot read `incident_work_notes` at all (separate table, staff-only policy).
-
-## ERD (core)
-```mermaid
-erDiagram
-  organizations ||--o{ memberships : has
-  profiles ||--o{ memberships : in
-  organizations ||--o{ assignment_groups : owns
-  assignment_groups ||--o{ group_members : has
-  profiles ||--o{ incidents : calls
-  assignment_groups ||--o{ incidents : works
-  incidents ||--o{ incident_status_history : logs
-  incidents ||--o{ incident_comments : public
-  incidents ||--o{ incident_work_notes : internal
-  incidents ||--o{ ticket_slas : tracked_by
-  sla_definitions ||--o{ ticket_slas : defines
-  ticket_slas ||--o{ sla_events : timeline
-  service_catalog_items ||--o{ requested_items : ordered
-  service_requests ||--o{ requested_items : contains
-  service_requests ||--o{ approvals : needs
-  knowledge_articles ||--o{ knowledge_article_versions : versions
-```
-
-See `docs/SLA.md` and `docs/WORKFLOWS.md`. Deploy: static Vite build (`npm run build`, output `dist/`) on Vercel; add Supabase env vars once the data layer is switched over.
-
-Security model, review findings and known limits: [docs/SECURITY.md](docs/SECURITY.md).
-Deploying to Vercel: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+## Documentation
+[Case study](docs/CASE_STUDY.md) · [ERD](docs/ERD.md) · [Architecture](docs/ARCHITECTURE.md) · [Database](docs/DATABASE.md) · [Security](docs/SECURITY.md) · [SLA](docs/SLA.md) · [Workflows](docs/WORKFLOWS.md) · [Testing](docs/TESTING.md) · [Deployment](docs/DEPLOYMENT.md) · [Changelog](CHANGELOG.md)

@@ -1,0 +1,54 @@
+erDiagram
+    business_calendars {
+        uuid id PK
+        uuid org_id FK
+        text name
+        jsonb hours
+        text time_zone
+    }
+    calendar_holidays {
+        uuid calendar_id PK
+        date day PK
+        text name
+        jsonb hours
+    }
+    sla_definitions {
+        uuid id PK
+        uuid org_id FK
+        text kind
+        text priority
+        int4 target_minutes
+        uuid calendar_id FK
+        text_array pause_statuses
+        text_array stop_statuses
+        numeric_array escalation_thresholds
+    }
+    ticket_slas {
+        uuid id PK
+        uuid org_id
+        uuid incident_id FK
+        uuid definition_id FK
+        bool breached
+        bool active
+        text kind
+        numeric elapsed_minutes
+        timestamptz due_at
+        bool running
+        bool stopped
+        timestamptz last_calc_at
+        timestamptz created_at
+    }
+    sla_events {
+        int8 id PK
+        uuid ticket_sla_id FK
+        uuid org_id
+        text type
+        timestamptz at
+    }
+    business_calendars }o--|| organizations : "org_id"
+    calendar_holidays }o--|| business_calendars : "calendar_id"
+    sla_definitions }o--o| business_calendars : "calendar_id"
+    sla_definitions }o--|| organizations : "org_id"
+    sla_events }o--|| ticket_slas : "ticket_sla_id"
+    ticket_slas }o--|| sla_definitions : "definition_id"
+    ticket_slas }o--|| incidents : "incident_id"

@@ -5,12 +5,11 @@
 | `npm test` | all unit + DB tests (162) |
 | `npm run test:db` | database integration only |
 
-- `src/domain/*.test.ts`, `src/data/store.test.ts`: pure logic and demo store (23).
-- `supabase/tests/security.test.ts` (33): runs migrations + seed on **PGlite (real PostgreSQL compiled to WASM)** with stand-ins for Supabase's `auth`/`storage` schemas (`bootstrap.sql`) and role switching (`authenticated`/`anon` + `request.jwt.claim.sub`). Two fictional orgs.
+- `src/domain/*.test.ts`, `src/data/store.test.ts`: pure logic, SLA time-zone cases, board rules and the demo store (54).
+- `supabase/tests/security.test.ts` (40; 33 at the Phase 2A baseline): runs migrations + seed on **PGlite (real PostgreSQL compiled to WASM)** with stand-ins for Supabase's `auth`/`storage` schemas (`bootstrap.sql`) and role switching (`authenticated`/`anon` + `request.jwt.claim.sub`). Two fictional orgs.
 - Covers: org isolation, requester/agent/group visibility, work-note privacy, role escalation, TRUNCATE/audit immutability, SECURITY DEFINER hygiene, DB lifecycle rules, version conflicts, priority override + audit, reopen window, numbering, knowledge publishing, DB↔TS transition parity.
 - Limits: this is not Supabase (no PostgREST/GoTrue/Storage/real `auth` schema, single connection, no concurrency). Re-run equivalent checks against a Supabase dev project before trusting production.
 - Baseline: against `0001` alone, 15 of these 33 tests fail (see DATABASE.md).
-- Playwright E2E: not started (Phase 2G).
 
 - `supabase/tests/hardening.test.ts` (22): function/table exposure allowlists, group-scope least privilege, data-integrity findings from the 2F review, privileged-change audit, storage policies, no service-role key in `src/`. Baseline against 0001–0004: most of its checks failed (see docs/SECURITY.md).
 - `supabase/tests/isolation.test.ts` (7): two-organisation read/write matrix over every table.
@@ -25,7 +24,7 @@
 
 - **Environment:** the app's *demo mode* (fictional Acme data). Each test gets a fresh browser context, so the seed is identical every time (fixed clock 2026-12-14). No test touches Supabase, so nothing destructive can reach a real database.
 - **Scenarios** (`e2e/itsm.spec.ts`, numbered as in the brief): requester login · incident submission · knowledge suggestions · credential detection · agent login · filtering · group assignment · agent assignment · priority override · lifecycle validation · public comments · private work notes · resolution · reopen · satisfaction rating · persistence after refresh · unauthorised access · isolation · mobile navigation · error recovery.
-- **Live specs** (`e2e/live.spec.ts`, opt-in, read-only): wrong password, Globex requester sees no Acme tickets, Acme requester has no staff navigation. `E2E_LIVE=1 DEMO_PASSWORD='…' npx playwright test e2e/live.spec.ts`. They need the seeded demo users and are skipped otherwise. **Not yet run.**
+- **Live specs** (`e2e/live.spec.ts`, opt-in, read-only): wrong password, Globex requester sees no Acme tickets, Acme requester has no staff navigation. `E2E_LIVE=1 DEMO_PASSWORD='…' npx playwright test e2e/live.spec.ts`. They need the seeded demo users and are skipped otherwise. **Run against the dev project: 9/9 passed** on the dev server and on the production build.
 - **What the e2e suite does not prove:**
   - It exercises the demo store, not Supabase. Authorisation is proven by the database tests; the live specs are the only browser-level check of it.
   - Scenario 17 adapts to the app: there is no URL router (views are in-memory state), so "unauthorised route access" means unknown URLs show no data, requesters have no staff pages, and search cannot reach another requester's ticket.

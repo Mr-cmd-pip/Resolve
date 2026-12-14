@@ -1,0 +1,109 @@
+erDiagram
+    incidents {
+        uuid id PK
+        uuid org_id FK
+        text number
+        uuid caller_id FK
+        text short_description
+        text description
+        text category
+        text subcategory
+        int2 impact
+        int2 urgency
+        text priority
+        text priority_override_reason
+        uuid assignment_group_id FK
+        uuid assigned_to FK
+        incident_status status
+        text hold_reason
+        text resolution_code
+        text resolution_notes
+        timestamptz resolved_at
+        timestamptz closed_at
+        int4 version
+        tsvector fts
+        timestamptz created_at
+        timestamptz updated_at
+        text cancel_reason
+    }
+    incident_counters {
+        uuid org_id PK
+        int8 last_value
+    }
+    incident_status_history {
+        int8 id PK
+        uuid incident_id FK
+        uuid org_id
+        incident_status from_status
+        incident_status to_status
+        uuid actor_id
+        text reason
+        timestamptz at
+    }
+    incident_comments {
+        uuid id PK
+        uuid incident_id FK
+        uuid org_id
+        uuid author_id FK
+        text body
+        timestamptz created_at
+    }
+    incident_work_notes {
+        uuid id PK
+        uuid incident_id FK
+        uuid org_id
+        uuid author_id FK
+        text body
+        timestamptz created_at
+    }
+    incident_attachments {
+        uuid id PK
+        uuid incident_id FK
+        uuid org_id
+        text storage_path
+        text file_name
+        text mime_type
+        int4 size_bytes
+        uuid uploaded_by FK
+        timestamptz created_at
+    }
+    satisfaction_surveys {
+        uuid id PK
+        uuid incident_id FK
+        uuid org_id
+        uuid user_id FK
+        int2 rating
+        text comment
+        timestamptz created_at
+    }
+    priority_rules {
+        uuid org_id PK
+        int2 impact PK
+        int2 urgency PK
+        text priority
+    }
+    saved_views {
+        uuid id PK
+        uuid org_id FK
+        uuid user_id FK
+        text name
+        jsonb filters
+        timestamptz created_at
+    }
+    incident_attachments }o--|| incidents : "incident_id"
+    incident_attachments }o--o| profiles : "uploaded_by"
+    incident_comments }o--|| profiles : "author_id"
+    incident_comments }o--|| incidents : "incident_id"
+    incident_counters |o--|| organizations : "org_id"
+    incident_status_history }o--|| incidents : "incident_id"
+    incident_work_notes }o--|| profiles : "author_id"
+    incident_work_notes }o--|| incidents : "incident_id"
+    incidents }o--o| profiles : "assigned_to"
+    incidents }o--o| assignment_groups : "assignment_group_id"
+    incidents }o--|| profiles : "caller_id"
+    incidents }o--|| organizations : "org_id"
+    priority_rules }o--|| organizations : "org_id"
+    satisfaction_surveys |o--o| incidents : "incident_id"
+    satisfaction_surveys }o--o| profiles : "user_id"
+    saved_views }o--|| organizations : "org_id"
+    saved_views }o--|| profiles : "user_id"
