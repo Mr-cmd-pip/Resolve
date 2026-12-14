@@ -1,0 +1,36 @@
+import { clsx } from 'clsx'
+import { Circle, CircleCheck, CirclePause, CircleDot, CircleX, Lock, UserRound } from 'lucide-react'
+import DOMPurify from 'dompurify'
+import type { Priority, Status } from '../domain/types'
+import type { SlaState } from '../domain/sla'
+
+const STATUS: Record<Status, [string, string, typeof Circle]> = {
+  new: ['New', 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300', Circle],
+  assigned: ['Assigned', 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300', UserRound],
+  in_progress: ['In progress', 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300', CircleDot],
+  on_hold: ['On hold', 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300', CirclePause],
+  resolved: ['Resolved', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300', CircleCheck],
+  closed: ['Closed', 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300', Lock],
+  cancelled: ['Cancelled', 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400', CircleX],
+}
+// Icon + text, never color alone.
+export const StatusBadge = ({ s }: { s: Status }) => {
+  const [label, cls, Icon] = STATUS[s]
+  return <span className={clsx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', cls)}><Icon size={12} aria-hidden />{label}</span>
+}
+const PCLS: Record<Priority, string> = { P1: 'bg-red-600 text-white', P2: 'bg-orange-500 text-white', P3: 'bg-amber-300 text-amber-950', P4: 'bg-slate-300 text-slate-900', P5: 'bg-slate-200 text-slate-700' }
+export const PriorityBadge = ({ p }: { p: Priority }) => <span title={`Priority ${p}`} className={clsx('rounded px-1.5 py-0.5 text-xs font-bold', PCLS[p])}>{p}</span>
+
+export function SlaChip({ sla, label }: { sla: SlaState; label: string }) {
+  const state = sla.stopped ? (sla.breached ? 'Breached' : 'Met') : sla.breached ? 'Breached' : !sla.running ? 'Paused' : sla.pctUsed >= 0.75 ? 'At risk' : 'On track'
+  const cls = state === 'Breached' ? 'text-red-700 bg-red-50 dark:bg-red-950 dark:text-red-300' : state === 'At risk' ? 'text-amber-800 bg-amber-50 dark:bg-amber-950 dark:text-amber-300' : 'text-slate-700 bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
+  return (
+    <span className={clsx('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', cls)} title={sla.dueAt ? `Due ${sla.dueAt.toUTCString()}` : ''}>
+      <b>{label}</b> {state}<span className="sr-only"> {Math.round(sla.pctUsed * 100)}% used</span>
+      <span aria-hidden className="ml-1 h-1 w-8 overflow-hidden rounded bg-slate-300 dark:bg-slate-600"><span className="block h-full bg-current" style={{ width: `${Math.min(100, sla.pctUsed * 100)}%` }} /></span>
+    </span>
+  )
+}
+// Rich text is sanitised on every render path.
+export const Html = ({ html }: { html: string }) => <div className="prose-sm" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html, { USE_PROFILES: { html: true } }) }} />
+export const ago = (iso: string, now: string) => { const h = (Date.parse(now) - Date.parse(iso)) / 3600000; return h < 1 ? `${Math.max(1, Math.round(h * 60))}m ago` : h < 48 ? `${Math.round(h)}h ago` : `${Math.round(h / 24)}d ago` }

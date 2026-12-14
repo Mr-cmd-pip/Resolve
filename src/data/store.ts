@@ -1,0 +1,191 @@
+/**
+ * Demo data layer: in-memory, seeded, persisted to localStorage. It enforces the same domain rules
+ * as the SQL (lifecycle, priority, work-note privacy) so the UI behaves like the real backend.
+ * Swap for supabase-js calls against supabase/migrations/0001_schema.sql to go live.
+ */
+import { useSyncExternalStore } from 'react'
+import { calcPriority, overridePriority } from '../domain/priority'
+import { validateTransition } from '../domain/lifecycle'
+import { computeSla, DEFAULT_TARGETS, weekdayCalendar, type SlaEvent } from '../domain/sla'
+import { runWorkflows, type WfRule } from '../domain/workflow'
+import type { Level, Priority, Role, Status } from '../domain/types'
+
+export type User = { id: string; name: string; email: string; role: Role; groups: string[]; org: string }
+export type Group = { id: string; name: string; org: string }
+export type Incident = {
+  id: string; org: string; number: string; caller: string; short: string; description: string
+  category: string; impact: Level; urgency: Level; priority: Priority; overrideReason?: string
+  groupId: string | null; assignee: string | null; status: Status; holdReason?: string
+  resolutionCode?: string; resolutionNotes?: string; resolvedAt?: string; createdAt: string; version: number
+  rating?: number
+}
+export type Comment = { id: string; incident: string; author: string; body: string; at: string; internal: boolean }
+export type History = { incident: string; from: Status | null; to: Status; actor: string; at: string; reason?: string }
+export type Article = { id: string; org: string; title: string; body: string; category: string; status: 'draft' | 'review' | 'published' | 'retired'; helpful: number; views: number }
+type DB = { now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
+
+export const CATEGORIES = ['Network', 'Hardware', 'Software', 'Email', 'Access', 'Security']
+export const RULES: WfRule[] = [
+  { id: 'wf-net', trigger: 'incident.created', when: { category: 'Network' }, then: { type: 'assign_group', groupId: 'g-net' } },
+  { id: 'wf-sec', trigger: 'incident.created', when: { category: 'Security' }, then: { type: 'assign_group', groupId: 'g-sec' } },
+  { id: 'wf-acc', trigger: 'incident.created', when: { category: 'Access' }, then: { type: 'assign_group', groupId: 'g-acct' } },
+  { id: 'wf-sw', trigger: 'incident.created', when: { category: 'Software' }, then: { type: 'assign_group', groupId: 'g-app' } },
+  { id: 'wf-hw', trigger: 'incident.created', when: { category: 'Hardware' }, then: { type: 'assign_group', groupId: 'g-inf' } },
+  { id: 'wf-default', trigger: 'incident.created', when: { category: 'Email' }, then: { type: 'assign_group', groupId: 'g-hd' } },
+  { id: 'wf-assigned', trigger: 'incident.updated', when: { status: 'new' }, then: { type: 'set_status', status: 'assigned' } },
+]
+// Mon–Fri 09:00–17:00 UTC; holiday on 2026-12-25.
+export const CAL = weekdayCalendar(0, ['2026-12-25'])
+
+const ORG = 'org-acme'
+const mk = (id: string, name: string, role: Role, groups: string[] = []): User => ({ id, name, email: `${id}@acme.example`, role, groups, org: ORG })
+const t = (h: number) => new Date(Date.parse('2026-12-14T03:00:00Z') - h * 3600_000).toISOString()
+
+function seed(): DB {
+  const users = [
+    mk('emma', 'Emma Larsen', 'requester'), mk('raj', 'Raj Patel', 'requester'),
+    mk('ana', 'Ana Ruiz', 'agent', ['g-hd']), mk('ben', 'Ben Okoro', 'agent', ['g-net']), mk('cleo', 'Cleo Marsh', 'agent', ['g-app', 'g-sec']),
+    mk('gwen', 'Gwen Tan', 'group_manager', ['g-hd', 'g-net']), mk('admin', 'Alex Admin', 'admin'), mk('kim', 'Kim Knowles', 'knowledge_manager'),
+  ]
+  const groups: Group[] = [['g-hd', 'IT Help Desk'], ['g-net', 'Network Support'], ['g-app', 'Application Support'], ['g-sec', 'Security Operations'], ['g-inf', 'Infrastructure'], ['g-acct', 'Account Management']].map(([id, name]) => ({ id, name, org: ORG }))
+  const inc = (n: number, caller: string, short: string, category: string, impact: Level, urgency: Level, status: Status, groupId: string | null, assignee: string | null, hrs: number, extra: Partial<Incident> = {}): Incident => ({
+    id: `inc-${n}`, org: ORG, number: `INC${String(n).padStart(7, '0')}`, caller, short, description: `${short}. Reported by the user; please investigate.`, category, impact, urgency,
+    priority: calcPriority(impact, urgency), groupId, assignee, status, createdAt: t(hrs), version: 1, ...extra })
+  const incidents = [
+    inc(1, 'emma', 'VPN drops every 10 minutes', 'Network', 2, 1, 'in_progress', 'g-net', 'ben', 30),
+    inc(2, 'raj', 'Cannot open shared finance drive', 'Access', 2, 2, 'assigned', 'g-acct', null, 20),
+    inc(3, 'emma', 'Outlook crashes on startup', 'Software', 3, 2, 'on_hold', 'g-app', 'cleo', 52, { holdReason: 'Waiting for user to be available' }),
+    inc(4, 'raj', 'Phishing email received by whole sales team', 'Security', 1, 1, 'in_progress', 'g-sec', 'cleo', 3),
+    inc(5, 'emma', 'Laptop battery swelling', 'Hardware', 2, 1, 'new', null, null, 1),
+    inc(6, 'raj', 'Printer queue stuck on floor 3', 'Hardware', 3, 3, 'resolved', 'g-hd', 'ana', 70, { resolutionCode: 'fixed', resolutionNotes: 'Cleared the spooler and restarted the print service.', resolvedAt: t(24) }),
+    inc(7, 'emma', 'Wi-Fi unavailable in meeting room B', 'Network', 2, 2, 'new', null, null, 6),
+    inc(8, 'raj', 'Request to reset MFA device', 'Access', 3, 2, 'closed', 'g-acct', 'ana', 200, { resolutionCode: 'fixed', resolutionNotes: 'MFA device re-enrolled after identity check.', resolvedAt: t(190) }),
+  ]
+  const history: History[] = incidents.map((i) => ({ incident: i.id, from: null, to: 'new', actor: i.caller, at: i.createdAt }))
+  return {
+    now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
+    comments: [
+      { id: 'c1', incident: 'inc-1', author: 'ben', body: 'Seeing packet loss on the gateway. Can you tell me which VPN client version you run?', at: t(28), internal: false },
+      { id: 'c2', incident: 'inc-1', author: 'ben', body: 'Gateway firmware is two versions behind; schedule an upgrade window.', at: t(27), internal: true },
+      { id: 'c3', incident: 'inc-4', author: 'cleo', body: 'Email quarantined. Hunting for other recipients.', at: t(2), internal: true },
+    ],
+    articles: [
+      { id: 'a1', org: ORG, title: 'Fixing VPN disconnects', category: 'Network', status: 'published', helpful: 14, views: 120, body: '<p>Update your VPN client to the latest version, then switch to the <b>UDP</b> profile.</p>' },
+      { id: 'a2', org: ORG, title: 'Reset your MFA device', category: 'Access', status: 'published', helpful: 9, views: 80, body: '<p>Open a request and verify your identity with your manager. Never share codes by chat.</p>' },
+      { id: 'a3', org: ORG, title: 'Outlook safe mode startup', category: 'Software', status: 'published', helpful: 6, views: 44, body: '<p>Hold <b>Ctrl</b> while opening Outlook to start in safe mode.</p>' },
+      { id: 'a4', org: ORG, title: 'Draft: New laptop imaging guide', category: 'Hardware', status: 'review', helpful: 0, views: 0, body: '<p>Pending review.</p>' },
+    ],
+  }
+}
+
+const KEY = 'resolve-demo-v1'
+let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s) } catch { /* fall through */ } return seed() })()
+const subs = new Set<() => void>()
+let snap = { db }
+const commit = () => { snap = { db: { ...db } }; try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* quota */ } subs.forEach((f) => f()) }
+export const useDB = () => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => snap).db
+export const resetDemo = () => { db = seed(); commit() }
+export const advanceClock = (hours: number) => { db.now = new Date(Date.parse(db.now) + hours * 3600_000).toISOString(); commit() }
+const nowIso = () => db.now
+const audit = (actor: string, text: string) => db.audit.unshift({ at: nowIso(), actor, text })
+const byId = (id: string) => db.incidents.find((i) => i.id === id)!
+
+// ---- Visibility (mirrors RLS) ----
+export const canSee = (u: User, i: Incident) =>
+  i.caller === u.id || u.role === 'admin' || u.role === 'group_manager' || (u.role === 'agent' && (!i.groupId || u.groups.includes(i.groupId)))
+export const isStaff = (u: User) => u.role === 'agent' || u.role === 'group_manager' || u.role === 'admin'
+export const commentsFor = (u: User, id: string) => db.comments.filter((c) => c.incident === id && (!c.internal || isStaff(u)))
+
+// ---- Mutations ----
+function applyWorkflow(i: Incident, type: 'incident.created' | 'incident.updated', evId: string) {
+  runWorkflows({ id: evId, type, ticketId: i.id, category: i.category, status: i.status }, RULES, new Set(db.executed), (a) => {
+    if (a.type === 'assign_group') { i.groupId = a.groupId; audit('workflow', `${i.number} auto-assigned to ${db.groups.find((g) => g.id === a.groupId)?.name}`) }
+    if (a.type === 'set_status') { if (i.groupId && i.status === 'new') move(i, 'assigned', 'workflow', {}, true) }
+    db.executed.push(`${i.id}:${evId}`)
+    return { id: evId + '+', type: 'incident.updated', ticketId: i.id, category: i.category, status: i.status }
+  })
+}
+function move(i: Incident, to: Status, actor: string, f: Partial<Incident>, silent = false) {
+  db.history.push({ incident: i.id, from: i.status, to, actor, at: nowIso(), reason: f.holdReason ?? f.resolutionNotes })
+  Object.assign(i, f, { status: to }); i.version++
+  if (to === 'resolved') i.resolvedAt = nowIso()
+  if (!silent) commit()
+}
+
+export function createIncident(u: User, v: { short: string; description: string; category: string; impact: Level; urgency: Level }) {
+  if (v.short.trim().length < 3) throw new Error('Short description is required')
+  if (/(password|passwd|api[_ -]?key|secret|token)\s*[:=]/i.test(v.description + v.short)) throw new Error('Do not include passwords, keys or tokens in a ticket')
+  const n = ++db.seq[u.org]
+  const i: Incident = { id: `inc-${n}`, org: u.org, number: `INC${String(n).padStart(7, '0')}`, caller: u.id, short: v.short.trim(), description: v.description, category: v.category,
+    impact: v.impact, urgency: v.urgency, priority: calcPriority(v.impact, v.urgency), groupId: null, assignee: null, status: 'new', createdAt: nowIso(), version: 1 }
+  db.incidents.unshift(i); db.history.push({ incident: i.id, from: null, to: 'new', actor: u.id, at: i.createdAt })
+  applyWorkflow(i, 'incident.created', `created-${i.id}`)
+  commit(); return i
+}
+
+export type Change = { to?: Status; groupId?: string | null; assignee?: string | null; holdReason?: string; resolutionCode?: string; resolutionNotes?: string; cancelReason?: string; expectedVersion: number }
+export function updateIncident(u: User, id: string, c: Change) {
+  const i = byId(id)
+  if (!canSee(u, i) || !isStaff(u)) throw new Error('Not authorized')
+  if (i.version !== c.expectedVersion) throw new Error('This incident was changed by someone else. Reload to see the latest.')
+  if (c.groupId !== undefined) { i.groupId = c.groupId; i.assignee = null; audit(u.id, `${i.number} reassigned to ${db.groups.find((g) => g.id === c.groupId)?.name ?? 'none'}`) }
+  if (c.assignee !== undefined) { i.assignee = c.assignee; audit(u.id, `${i.number} assignee → ${c.assignee}`) }
+  if (c.to) {
+    const errs = validateTransition({ from: i.status, to: c.to, assignmentGroupId: i.groupId, holdReason: c.holdReason, resolutionCode: c.resolutionCode, resolutionNotes: c.resolutionNotes, cancelReason: c.cancelReason, now: new Date(nowIso()), resolvedAt: i.resolvedAt ? new Date(i.resolvedAt) : null })
+    if (errs.length) throw new Error(errs.join('. '))
+    move(i, c.to, u.id, { holdReason: c.holdReason, resolutionCode: c.resolutionCode, resolutionNotes: c.resolutionNotes ?? c.cancelReason }, true)
+  } else i.version++
+  commit()
+}
+export function setPriority(u: User, id: string, to: Priority, reason: string) {
+  const i = byId(id); const o = overridePriority(i.priority, to, reason, u, new Date(nowIso()))
+  i.priority = to; i.overrideReason = o.reason; i.version++; audit(u.id, `${i.number} priority ${o.from}→${o.to}: ${o.reason}`); commit()
+}
+export function addComment(u: User, id: string, body: string, internal: boolean) {
+  const i = byId(id)
+  if (!canSee(u, i)) throw new Error('Not authorized')
+  if (internal && !isStaff(u)) throw new Error('Only staff may add work notes')
+  if (!body.trim()) throw new Error('Comment is empty')
+  db.comments.push({ id: crypto.randomUUID(), incident: id, author: u.id, body: body.trim(), at: nowIso(), internal }); commit()
+}
+export function reopen(u: User, id: string) {
+  const i = byId(id)
+  if (i.caller !== u.id) throw new Error('Not authorized')
+  const errs = validateTransition({ from: i.status, to: 'in_progress', now: new Date(nowIso()), resolvedAt: i.resolvedAt ? new Date(i.resolvedAt) : null })
+  if (i.status !== 'resolved' || errs.length) throw new Error(errs[0] ?? 'Only resolved incidents can be reopened')
+  move(i, 'in_progress', u.id, {}); 
+}
+export function rate(u: User, id: string, rating: number) {
+  const i = byId(id)
+  if (i.caller !== u.id || !['resolved', 'closed'].includes(i.status)) throw new Error('Not eligible')
+  i.rating = rating; commit()
+}
+export const feedback = (id: string) => { const a = db.articles.find((x) => x.id === id)!; a.helpful++; commit() }
+export function setArticleStatus(u: User, id: string, status: Article['status']) {
+  if (u.role !== 'knowledge_manager' && u.role !== 'admin') throw new Error('Only knowledge managers can publish')
+  db.articles.find((a) => a.id === id)!.status = status; commit()
+}
+
+// ---- SLA derived from history + comments ----
+export function slaFor(i: Incident, kind: 'response' | 'resolution') {
+  const ev: SlaEvent[] = [{ type: 'start', at: new Date(i.createdAt) }]
+  const h = db.history.filter((x) => x.incident === i.id)
+  if (kind === 'resolution') {
+    for (const x of h) {
+      if (x.to === 'on_hold') ev.push({ type: 'pause', at: new Date(x.at) })
+      else if (x.from === 'on_hold') ev.push({ type: 'resume', at: new Date(x.at) })
+      if (x.to === 'resolved' || x.to === 'cancelled') ev.push({ type: 'stop', at: new Date(x.at) })
+      if (x.from === 'resolved' && x.to === 'in_progress') ev.length = 1 // reopen: new resolution instance
+    }
+  } else {
+    const firstReply = db.comments.filter((c) => c.incident === i.id && !c.internal && c.author !== i.caller).map((c) => c.at)
+    const firstWork = h.find((x) => x.to === 'in_progress')?.at
+    const stop = [...firstReply, ...(firstWork ? [firstWork] : [])].sort()[0]
+    if (stop) ev.push({ type: 'stop', at: new Date(stop) })
+  }
+  return computeSla(CAL, ev, DEFAULT_TARGETS[i.priority][kind], new Date(nowIso()))
+}
+export const userName = (id: string | null) => db.users.find((u) => u.id === id)?.name ?? '—'
+// test hooks
+export const __users = () => db.users
+export const __incidents = () => db.incidents
