@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { columnVisibilityFeature, createColumnHelper, rowSortingFeature, tableFeatures, useTable, type ColumnVisibilityState, type SortingState } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Kanban, Plus, Table2 } from 'lucide-react'
-import { ago, PriorityBadge, SlaChip, StatusBadge } from './bits'
+import { ago, edgeClass, PriorityBadge, SlaChip, StatusBadge, urgency } from './bits'
 import { Async, useAct, useDebounced } from './hooks'
 import { Board } from './Board'
 import { Modal } from './Dialog'
@@ -119,7 +119,7 @@ export function Queue({ open, mine, onNew, initial }: { open: (id: string) => vo
                 })}</tr>))}</thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {table.getRowModel().rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">{r.getVisibleCells().map((c) => <td key={c.id}><table.FlexRender cell={c} /></td>)}</tr>))}
+                  <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">{r.getVisibleCells().map((c, k) => <td key={c.id} className={k === 0 ? edgeClass(urgency(r.original).rank) : undefined}><table.FlexRender cell={c} /></td>)}</tr>))}
                 {rows.length === 0 && <tr><td colSpan={9} className="py-10 text-center text-slate-600 dark:text-slate-400">
                   {Object.values(f).some(Boolean) ? <>No tickets match these filters. <button className="underline" onClick={() => apply({})}>Clear filters</button></>
                     : mine ? <>You haven't reported any issues yet. <button className="underline" onClick={onNew}>Report an issue</button></> : 'No tickets yet.'}</td></tr>}

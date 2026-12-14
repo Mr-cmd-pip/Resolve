@@ -7,7 +7,7 @@ import { INC, nav, openDemo, openTicket, signInDemo } from './helpers'
 const scan = async (page: Page, where: string) => {
   await page.waitForTimeout(250)
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-  expect.soft(r.violations.map((v) => `${where}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(' ')}`), where).toEqual([])
+  expect.soft(r.violations.map((v) => `${where}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(' ')} ${v.nodes[0]?.html.slice(0, 110)} :: ${(v.nodes[0]?.any[0]?.message ?? '').slice(0, 150)}`), where).toEqual([])
 }
 
 for (const scheme of ['light', 'dark'] as const) {

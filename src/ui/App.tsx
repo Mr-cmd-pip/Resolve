@@ -47,11 +47,11 @@ export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }
       <a href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus() }} className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-30 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:shadow dark:focus:bg-slate-900">Skip to content</a>
       <div className="flex min-h-screen flex-col md:flex-row">
         {repo.mode === 'demo' && <div role="note" className="fixed bottom-2 right-2 z-20 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900 shadow dark:bg-amber-900 dark:text-amber-100">DEMO · local data only</div>}
-        <nav aria-label="Main" className="flex shrink-0 gap-1 border-b border-slate-200 bg-white p-2 md:w-16 md:flex-col md:items-center md:border-b-0 md:border-r dark:border-slate-800 dark:bg-slate-900">
+        <nav aria-label="Main" className="flex shrink-0 gap-1 border-b border-slate-200 bg-white p-2 md:w-[4.75rem] md:flex-col md:items-center md:border-b-0 md:border-r dark:border-slate-800 dark:bg-slate-900">
           <div className="grid h-10 w-10 place-items-center rounded-lg bg-blue-600 text-white" title="Resolve"><LifeBuoy size={18} aria-hidden /></div>
           {nav.map(([p, label, Icon]) => (
             <button key={p} onClick={() => go({ page: p })} aria-label={label} title={label} aria-current={route.page === p}
-              className={clsx('grid h-10 w-10 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800', route.page === p && 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300')}><Icon size={18} aria-hidden /></button>
+              className={clsx('grid h-10 w-10 place-items-center rounded-lg hover:bg-slate-100 md:h-14 md:w-16 md:gap-0.5 md:py-1 dark:hover:bg-slate-800', route.page === p && 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300')}><Icon size={18} aria-hidden /><span aria-hidden className="hidden text-[11px] leading-none md:block">{label}</span></button>
           ))}
           <div className="ml-auto flex gap-1 md:ml-0 md:mt-auto md:flex-col">
             <button className="grid h-10 w-10 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Toggle theme" onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>

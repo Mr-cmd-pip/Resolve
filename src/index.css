@@ -1,7 +1,17 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
-@theme { --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; --color-accent: #2563eb; }
-body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+/* Resolve palette. The app is written with Tailwind's blue and slate names, so those two scales are redefined here:
+   blue becomes a deep teal, slate becomes a cool green-grey. Urgency colours (red, amber, green) are left alone and mean time pressure only. */
+@theme {
+  --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-accent: #0e5c63;
+  --color-blue-50: #eaf5f5; --color-blue-100: #d0e9ea; --color-blue-200: #a6d3d6; --color-blue-300: #74b8bd; --color-blue-400: #3f979e;
+  --color-blue-500: #1f7880; --color-blue-600: #0e5c63; --color-blue-700: #0b4a50; --color-blue-800: #0a3b40; --color-blue-900: #082f33; --color-blue-950: #041c1f;
+  --color-slate-50: #f2f5f4; --color-slate-100: #e7ecea; --color-slate-200: #d6ddda; --color-slate-300: #bcc7c3; --color-slate-400: #8b9a95;
+  --color-slate-500: #637570; --color-slate-600: #4a5b56; --color-slate-700: #364641; --color-slate-800: #222f2c; --color-slate-900: #15222a; --color-slate-950: #0d1517;
+}
+body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; font-feature-settings: "tnum" 0; }
+td, th, .tabular { font-variant-numeric: tabular-nums; }
 @layer components {
   .card { @apply rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900; }
   .btn { @apply inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50; }
@@ -11,3 +21,5 @@ body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text
   th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400; }
   td { @apply px-3 py-2 text-sm; }
 }
+/* Recharts draws its tooltip on a white panel in both themes, so its text must be dark in both (the page's light text made it unreadable in dark mode). */
+.recharts-default-tooltip { color: var(--color-slate-900); }

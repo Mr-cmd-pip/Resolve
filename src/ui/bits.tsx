@@ -21,8 +21,17 @@ export const StatusBadge = ({ s }: { s: Status }) => {
 const PCLS: Record<Priority, string> = { P1: 'bg-red-600 text-white', P2: 'bg-orange-700 text-white', P3: 'bg-amber-300 text-amber-950', P4: 'bg-slate-300 text-slate-900', P5: 'bg-slate-200 text-slate-700' }
 export const PriorityBadge = ({ p }: { p: Priority }) => <span title={`Priority ${p}`} className={clsx('rounded px-1.5 py-0.5 text-xs font-bold', PCLS[p])}>{p}</span>
 
+const slaState = (sla: SlaState) => sla.stopped ? (sla.breached ? 'Breached' : 'Met') : sla.breached ? 'Breached' : !sla.running ? 'Paused' : sla.pctUsed >= 0.75 ? 'At risk' : 'On track'
+/** How close a ticket is to missing its SLA: 2 breached, 1 at risk, 0 fine. The worse of its two clocks; the share of time used breaks ties. */
+export function urgency(i: { resp?: SlaState; res?: SlaState }): { rank: 0 | 1 | 2; used: number } {
+  const s = [i.resp, i.res].filter((x): x is SlaState => !!x && !x.stopped).map((x) => ({ st: slaState(x), used: x.pctUsed }))
+  const rank = s.some((x) => x.st === 'Breached') ? 2 : s.some((x) => x.st === 'At risk') ? 1 : 0
+  return { rank, used: Math.max(0, ...s.map((x) => x.used)) }
+}
+/** The coloured edge on the left of a row. The SLA chip still says it in words; the colour is only a second cue. */
+export const edgeClass = (rank: 0 | 1 | 2) => rank === 2 ? 'border-l-[4px] border-l-red-600' : rank === 1 ? 'border-l-[4px] border-l-amber-500' : 'border-l-[4px] border-l-transparent'
 export function SlaChip({ sla, label }: { sla: SlaState; label: string }) {
-  const state = sla.stopped ? (sla.breached ? 'Breached' : 'Met') : sla.breached ? 'Breached' : !sla.running ? 'Paused' : sla.pctUsed >= 0.75 ? 'At risk' : 'On track'
+  const state = slaState(sla)
   const cls = state === 'Breached' ? 'text-red-700 bg-red-50 dark:bg-red-950 dark:text-red-300' : state === 'At risk' ? 'text-amber-800 bg-amber-50 dark:bg-amber-950 dark:text-amber-300' : 'text-slate-700 bg-slate-100 dark:bg-slate-800 dark:text-slate-300'
   return (
     <span className={clsx('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', cls)} title={sla.dueAt ? `Due ${sla.dueAt.toUTCString()}` : ''}>
