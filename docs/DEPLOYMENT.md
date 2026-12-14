@@ -7,11 +7,34 @@ Resolve is a static single-page app (Vite build in `dist/`) that talks to Supaba
 | | |
 |---|---|
 | Verified here | Production build; `vercel.json` headers and SPA rewrite served by `scripts/serve-dist.mjs`; the full browser suite (159 tests, 3 browsers) and the live specs against that build under the CSP; no secret key or JWT in the bundle |
-| **Not done** | An actual deployment. It needs your Vercel account (and a GitHub remote for the dashboard route). Nothing below has been run on Vercel itself. |
+| Verified live (dev Supabase project) | Migrations `0001`–`0011` applied; `scripts/live-smoke.ts` passed 77 of 77 (policies, throttles, Storage limits and cross-user reads, reports, assets). Attachment uploads and downloads were exercised by that script against the real Storage server, **not through the deployed site** |
+| Deployed (option A, demo mode) | Vercel project `resolve`, linked to the GitHub repo, no environment variables, built from `Phase 3E-3F: reports and assets`. The production domain answers publicly (HTTP 200) with the CSP and the other security headers; the `*.vercel.app` aliases are behind Vercel SSO protection and ask a visitor to log in. A real browser run against the public URL created a ticket, reloaded (back to the persona picker, data kept in the browser) and showed no console, CSP or network errors |
+| **Not done** | Option B on Vercel (live Supabase): no environment variables are set, so attachments, reports and assets have still never been exercised through the deployed site and the production CSP. No custom domain, uptime monitoring or error reporting |
+
+## 0. Decide what you are deploying
+
+| | **A. Public demo (recommended for a portfolio link)** | **B. Live, connected to Supabase** |
+|---|---|---|
+| Environment variables | **none** | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` |
+| Data | in the visitor's browser only (localStorage), seeded with fictional people; resets are local | your Supabase project |
+| Who can sign in | anyone picks a persona; nothing is stored on a server | only users you create (sign-ups are off) |
+| Risk | none to your data: there is no backend to reach | the app is as safe as the row-level security and your user list |
+| Use it for | showing the product to anyone | you and invited users |
+
+Do A first. It needs no Supabase work at all, and a public link can't reach your database. Move to B only for private use, and **not with the seeded demo users** (they share one password): create real users instead. Because the dev project is full of `SMOKE` test tickets and demo users, point B at a fresh project if you want to use it for anything real.
 
 ## 1. Prepare Supabase
 
-1. Apply migrations `0001`–`0011` and the seeds as described in the README. For the dev project `0001`–`0006` and `seed-catalog.sql` are applied. `0007` (approvals and fulfilment) is applied too (`pbcopy < supabase/apply-0007.sql`, paste into the SQL editor, run; it also routes existing `submitted` requests) and `scripts/live-smoke.ts` passed all 39 checks. `0008` (notifications) is applied too, and the smoke test passed 48 of 48. `0009` (attachments) is applied too and the smoke test passed 59 of 59, including the real Storage server (size limit, type allowlist, cross-user and cross-org reads, upload to a cancelled ticket). One caveat: the type check's error said `application/octet-stream is not supported`, so Storage saw that type rather than the `text/html` I tried to send; it proves a disallowed type is refused, not specifically HTML. Smoke uploads accumulate in the dev bucket (no delete). **`0010` (reports) still has to be run**: `pbcopy < supabase/apply-0010.sql`, paste, run. It only adds a read-only function; no data or policies change. Its 7 smoke checks are read-only and print SKIP until then. **`0011` (assets) also has to be run**, but first run this read-only check in the SQL editor: `select (select count(*) from assets) a, (select count(*) from asset_assignments) b, (select count(*) from asset_assignments where asset_id is null or user_id is null) nulls, (select count(*) from (select asset_id from asset_assignments where to_at is null group by 1 having count(*) > 1) x) dup_open, (select count(*) from assets a where status = 'retired' and exists (select 1 from asset_assignments x where x.asset_id = a.id and x.to_at is null)) retired_held;`. `nulls` and `dup_open` must both be 0, or the migration stops with an error (nothing is changed); `retired_held` is left as it is, so tell me if it is not 0. Statuses that disagree with the assignments (in use but nobody holds it, or in stock but held) are repaired by the migration. Then `pbcopy < supabase/apply-0011.sql`, paste, run. Its smoke checks create no tickets and retire their own asset at the end. On a fresh project run them in order; the approval checks print SKIP until 0007 exists.
+1. Apply migrations `0001`–`0011` in order, plus `seed.sql` and `seed-catalog.sql` for a demo project only. Each later migration ships as a bundle, `supabase/apply-00NN.sql`: `pbcopy < supabase/apply-00NN.sql`, paste into the SQL editor, run. The dev project has all eleven applied and the live smoke test (`scripts/live-smoke.ts`) passed 77 of 77 against it. Before `0011` on any project that already has asset rows, run this read-only pre-check in the SQL editor:
+
+   ```sql
+   select (select count(*) from assets) assets, (select count(*) from asset_assignments) assignments,
+          (select count(*) from asset_assignments where asset_id is null or user_id is null) nulls,
+          (select count(*) from (select asset_id from asset_assignments where to_at is null group by 1 having count(*) > 1) x) dup_open,
+          (select count(*) from assets a where status = 'retired' and exists (select 1 from asset_assignments x where x.asset_id = a.id and x.to_at is null)) retired_held;
+   ```
+
+   `nulls` and `dup_open` must be 0, or the migration stops with an error and changes nothing. `retired_held` rows are left as they are, so tell me if it is not 0. Statuses that disagree with the assignments (in use but nobody holds it, or in stock but held) are repaired by the migration.
 2. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up" unless you want open registration.
 3. **Authentication → URL Configuration** (after you know the Vercel URL):
    - *Site URL*: `https://YOUR-PROJECT.vercel.app` (or your custom domain)
@@ -20,15 +43,9 @@ Resolve is a static single-page app (Vite build in `dist/`) that talks to Supaba
 4. **Database → Extensions:** `pg_cron` enabled (SLA breach detection depends on it; see `docs/SLA.md`).
 5. **Production data:** do not run `seed.sql` or `seed-users.ts` on a production project. They create fictional organisations and users that share a password.
 
-## 2. Put the code on GitHub
+## 2. The code is on GitHub
 
-The folder is already a Git repository (branch `main`). The later work (security migrations, tests, UI, deployment files) is **not committed yet**. `.env*` is ignored except `.env.example`, and no env file or key is tracked.
-
-```bash
-git status                      # review; .env.local must NOT be listed
-git add -A && git commit -m "Phases 2A-2I"
-git remote add origin git@github.com:YOU/resolve.git && git push -u origin main
-```
+The repository is pushed (`origin` is the GitHub repo, branch `main`). `.env*` is ignored except `.env.example`; a search of the working tree and the whole git history found neither demo password nor any secret key. Re-check before making the repository public: `git grep -nI "service_role\|sb_secret_"` should only hit the test that asserts their absence.
 
 ## 3. Create the Vercel project
 
@@ -64,6 +81,9 @@ Open the URL, then:
 - [ ] Browser console: no Content-Security-Policy errors.
 - [ ] "Forgot password" email arrives and its link opens the deployed site, not localhost.
 - [ ] Response headers (DevTools → Network → document) include `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`.
+- [ ] **Option B only, the untested part:** upload a PNG on a ticket and download it again, with the browser console open. The upload is a `fetch` to `*.supabase.co` (allowed by `connect-src`) and the download is a navigation to a signed link; a CSP error here means a directive needs widening (section 6), and this has never been run against the production headers.
+- [ ] Option B only: open Reports and Assets as a staff user, and "My assets" as a requester.
+- [ ] Option A only: pick a persona, create a ticket, reload (it persists), and confirm the page says nothing about a live connection.
 - [ ] Share the URL in a chat/social card preview: title, description and image appear (some scrapers cache for days).
 
 Against the deployed URL you can run the same checks as the repo does locally: set `baseURL` in `playwright.config.ts` or run `E2E_LIVE=1 DEMO_PASSWORD=… npx playwright test e2e/live.spec.ts` after pointing the config at it.
