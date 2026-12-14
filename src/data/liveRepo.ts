@@ -3,7 +3,7 @@ import type { SlaState } from '../domain/sla'
 import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
 import type { Priority, Status } from '../domain/types'
 import type { FieldDef } from '../domain/catalog'
-import { isStaffRole, SORT_IDS, type ArticleRow, type CatalogItem, type RequestRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
+import { isStaffRole, SORT_IDS, type ApprovalRow, type ArticleRow, type CatalogItem, type RequestRow, type TaskRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Embedded selects are not expressible with the generated types (no relationship metadata), so rows are typed locally.
@@ -161,11 +161,25 @@ export function liveRepo(sb0: SupabaseClient<any>, me: Me): Repo {
       return { id: (r.data as any).id, number: (r.data as any).number }
     },
     async requests(all) {
-      let q = sb.from('service_requests').select('id, number, status, created_at, requester_id, requester:profiles!service_requests_requester_id_fkey(full_name), requested_items(item_name, details)').eq('org_id', me.orgId).order('created_at', { ascending: false }).limit(200)
+      let q = sb.from('service_requests').select('id, number, status, created_at, requester_id, requester:profiles!service_requests_requester_id_fkey(full_name), rejection_reason, cancel_reason, requested_items(item_name, details)').eq('org_id', me.orgId).order('created_at', { ascending: false }).limit(200)
       if (!all || !staff) q = q.eq('requester_id', me.id)
       return (ok(await q) as any[]).map((r): RequestRow => ({ id: r.id, number: r.number, status: r.status, createdAt: r.created_at, requesterId: r.requester_id, requesterName: one<any>(r.requester)?.full_name ?? '—',
-        itemName: one<any>(r.requested_items)?.item_name ?? '', details: one<any>(r.requested_items)?.details ?? [] }))
+        itemName: one<any>(r.requested_items)?.item_name ?? '', details: one<any>(r.requested_items)?.details ?? [], rejectionReason: r.rejection_reason ?? undefined, cancelReason: r.cancel_reason ?? undefined }))
     },
+    async approvals() {
+      const d = ok(await sb.from('approvals').select('id, decision, reason, decided_at, service_requests(number, status, created_at, requester:profiles!service_requests_requester_id_fkey(full_name), requested_items(item_name, details))').eq('org_id', me.orgId).eq('approver_id', me.id).limit(200)) as any[]
+      return d.map((a): ApprovalRow => { const r = one<any>(a.service_requests); return { id: a.id, decision: a.decision, reason: a.reason ?? undefined, requestNumber: r?.number ?? '', requestStatus: r?.status ?? '', requesterName: one<any>(r?.requester)?.full_name ?? '—',
+        itemName: one<any>(r?.requested_items)?.item_name ?? '', createdAt: r?.created_at ?? '', details: one<any>(r?.requested_items)?.details ?? [] } })
+        .sort((x, y) => (x.decision === 'pending' ? 0 : 1) - (y.decision === 'pending' ? 0 : 1) || y.createdAt.localeCompare(x.createdAt))
+    },
+    async decideApproval(id, decision, reason) { const r = await sb.rpc('decide_approval', { p_approval: id, p_decision: decision, p_reason: reason ?? null }); if (r.error) fail(r.error) },
+    async tasks() {
+      const d = ok(await sb.from('fulfillment_tasks').select('id, title, status, assignment_group_id, assignment_groups(name), service_requests(number, status, requester:profiles!service_requests_requester_id_fkey(full_name), requested_items(details))').eq('org_id', me.orgId).limit(300)) as any[]
+      return d.filter((t) => me.role === 'admin' || (t.assignment_group_id && me.groupIds.includes(t.assignment_group_id))).map((t): TaskRow => { const r = one<any>(t.service_requests); return { id: t.id, title: t.title, status: t.status, groupName: one<any>(t.assignment_groups)?.name ?? 'No group',
+        requestNumber: r?.number ?? '', requestStatus: r?.status ?? '', requesterName: one<any>(r?.requester)?.full_name ?? '—', details: one<any>(r?.requested_items)?.details ?? [] } })
+    },
+    async setTaskStatus(id, status) { const r = await sb.rpc('set_task_status', { p_task: id, p_status: status }); if (r.error) fail(r.error) },
+    async cancelRequest(id, reason) { const r = await sb.rpc('cancel_request', { p_request: id, p_reason: reason ?? null }); if (r.error) fail(r.error) },
     async saveItem(v) {
       const row = { name: v.name.trim(), description: v.description, category: v.category.trim() || 'General', requires_approval: v.requiresApproval, active: v.active, fulfillment_group_id: v.fulfillmentGroupId }
       if (!row.name) throw new Error('Name is required')

@@ -11,7 +11,7 @@ Resolve is a static single-page app (Vite build in `dist/`) that talks to Supaba
 
 ## 1. Prepare Supabase
 
-1. Apply migrations `0001`–`0006` and the seeds as described in the README. For the dev project `0001`–`0005` are applied; **`0006` (service catalog) still has to be run** (`supabase/apply-0006.sql`, then `supabase/seed-catalog.sql`), and then `scripts/live-smoke.ts` proves it: its 12 catalog checks are reported as SKIP until the catalog exists.
+1. Apply migrations `0001`–`0007` and the seeds as described in the README. For the dev project `0001`–`0006` and `seed-catalog.sql` are applied. **`0007` (approvals and fulfilment) still has to be run**: `pbcopy < supabase/apply-0007.sql`, paste into the SQL editor, run (it also routes the existing `submitted` requests). Then `scripts/live-smoke.ts` proves it; its approval checks print SKIP until 0007 exists.
 2. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up" unless you want open registration.
 3. **Authentication → URL Configuration** (after you know the Vercel URL):
    - *Site URL*: `https://YOUR-PROJECT.vercel.app` (or your custom domain)

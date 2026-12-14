@@ -11,6 +11,7 @@ import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
 import { runWorkflows, type WfRule } from '../domain/workflow'
 import { validateAnswers, snapshot, type FieldDef, type RequestDetail } from '../domain/catalog'
 import { seedItems } from './demoCatalog'
+import { canRequestTransition, canTaskTransition, CANCELLABLE, NO_APPROVER, canStillDecide, pickApprovers, type TaskStatus } from '../domain/requestLifecycle'
 import type { Level, Priority, Role, Status } from '../domain/types'
 
 export type User = { id: string; name: string; email: string; role: Role; groups: string[]; org: string }
@@ -26,8 +27,10 @@ export type Comment = { id: string; incident: string; author: string; body: stri
 export type History = { incident: string; from: Status | null; to: Status; actor: string; at: string; reason?: string }
 export type Article = { id: string; org: string; title: string; body: string; category: string; status: 'draft' | 'review' | 'published' | 'retired'; helpful: number; views: number }
 export type Item = { id: string; org: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; groupId: string | null; fields: FieldDef[] }
-export type Req = { id: string; org: string; number: string; requester: string; status: string; at: string; itemName: string; details: RequestDetail[] }
-type DB = { items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
+export type Req = { id: string; org: string; number: string; requester: string; status: string; at: string; itemId: string; itemName: string; details: RequestDetail[]; rejectionReason?: string; cancelReason?: string }
+export type Appr = { id: string; request: string; org: string; approver: string; decision: 'pending' | 'approved' | 'rejected' | 'withdrawn'; reason?: string; at: string }
+export type Task = { id: string; request: string; org: string; title: string; groupId: string | null; status: TaskStatus }
+type DB = { approvals: Appr[]; tasks: Task[]; items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
 
 export const CATEGORIES = ['Network', 'Hardware', 'Software', 'Email', 'Access', 'Security']
 export const RULES: WfRule[] = [
@@ -68,7 +71,7 @@ function seed(): DB {
   ]
   const history: History[] = incidents.map((i) => ({ incident: i.id, from: null, to: 'new', actor: i.caller, at: i.createdAt }))
   return {
-    items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
+    approvals: [], tasks: [], items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
     comments: [
       { id: 'c1', incident: 'inc-1', author: 'ben', body: 'Seeing packet loss on the gateway. Can you tell me which VPN client version you run?', at: t(28), internal: false },
       { id: 'c2', incident: 'inc-1', author: 'ben', body: 'Gateway firmware is two versions behind; schedule an upgrade window.', at: t(27), internal: true },
@@ -84,7 +87,7 @@ function seed(): DB {
 }
 
 const KEY = 'resolve-demo-v1'
-let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; return d } } catch { /* fall through */ } return seed() })()
+let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; d.approvals ??= []; d.tasks ??= []; return d } } catch { /* fall through */ } return seed() })()
 const subs = new Set<() => void>()
 let snap = { db }
 const commit = () => { snap = { db: { ...db } }; try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* quota */ } subs.forEach((f) => f()) }
@@ -187,15 +190,56 @@ export const __incidents = () => db.incidents
 // ---- Service catalog (mirrors migration 0006: submit_request, catalog_item_guard, RLS) ----
 export const itemsFor = (u: User) => db.items.filter((i) => i.org === u.org && (i.active || u.role === 'admin'))
 export const requestsFor = (u: User, all: boolean) => db.requests.filter((r) => r.org === u.org && (r.requester === u.id || (all && isStaff(u))))
+const people = (org: string) => db.users.filter((x) => x.org === org).map((x) => ({ id: x.id, role: x.role, groups: x.groups }))
+const SECRET_RE = /(password|passwd|api[_ -]?key|secret|token)\s*[:=]/i
+const cleanReason = (v?: string) => { const r = (v ?? '').trim() || undefined; if (r && (r.length > 500 || SECRET_RE.test(r))) throw new Error('Reason is too long or contains a credential'); return r }
+const openFulfilment = (r: Req) => { const it = db.items.find((i) => i.id === r.itemId)!; db.tasks.push({ id: `task-${r.id}`, request: r.id, org: r.org, title: it.name, groupId: it.groupId, status: 'open' }); r.status = 'fulfilling' }
 export function submitRequest(u: User, itemId: string, answers: Record<string, unknown>) {
   const it = db.items.find((i) => i.id === itemId)
   if (!it || !it.active || it.org !== u.org) throw new Error('That service is not available')
   const recent = db.requests.filter((r) => r.requester === u.id && Date.parse(r.at) > Date.parse(nowIso()) - 3600_000).length
   if (recent >= 30) throw new Error('rate limit: at most 30 requests per hour')
   const err = validateAnswers(it.fields, answers); if (err) throw new Error(err)
+  const approvers = it.requiresApproval ? pickApprovers(u.id, it.groupId, people(u.org)) : []
+  if (it.requiresApproval && !approvers.length) throw new Error(NO_APPROVER) // fail closed, before anything is numbered or stored
   const n = (db.seq[`req:${u.org}`] ?? 0) + 1; db.seq[`req:${u.org}`] = n
-  const r: Req = { id: `req-${u.org}-${n}`, org: u.org, number: `REQ${String(n).padStart(7, '0')}`, requester: u.id, status: 'submitted', at: nowIso(), itemName: it.name, details: snapshot(it.fields, answers) }
-  db.requests.unshift(r); audit(u.id, `${r.number} submitted (${it.name})`); commit(); return r
+  const r: Req = { id: `req-${u.org}-${n}`, org: u.org, number: `REQ${String(n).padStart(7, '0')}`, requester: u.id, status: 'submitted', at: nowIso(), itemId: it.id, itemName: it.name, details: snapshot(it.fields, answers) }
+  db.requests.unshift(r)
+  if (it.requiresApproval) { r.status = 'pending_approval'; for (const a of approvers) db.approvals.push({ id: `appr-${r.id}-${a}`, request: r.id, org: u.org, approver: a, decision: 'pending', at: nowIso() }) }
+  else openFulfilment(r)
+  audit(u.id, `${r.number} submitted (${it.name})`); commit(); return r
+}
+export const approvalsFor = (u: User) => db.approvals.filter((a) => a.approver === u.id && a.org === u.org)
+export function decideApproval(u: User, id: string, decision: 'approved' | 'rejected', reason?: string) {
+  const a = db.approvals.find((x) => x.id === id)
+  if (!a || a.approver !== u.id) throw new Error('That approval is not available')
+  const r = db.requests.find((x) => x.id === a.request)!
+  if (a.decision !== 'pending' || r.status !== 'pending_approval') throw new Error('This request has already been decided')
+  if (!canStillDecide(u.role, u.id, r.requester)) throw new Error('You can no longer approve this request') // own standing, not the recomputed approver set (see 0007)
+  const why = cleanReason(reason); if (decision === 'rejected' && !why) throw new Error('A reason is required to reject a request')
+  a.decision = decision; a.reason = why
+  for (const o of db.approvals) if (o.request === r.id && o.id !== a.id && o.decision === 'pending') o.decision = 'withdrawn'
+  if (decision === 'approved') openFulfilment(r); else { r.status = 'rejected'; r.rejectionReason = why }
+  audit(u.id, `${r.number} ${decision}`); commit()
+}
+export const tasksFor = (u: User) => db.tasks.filter((t) => t.org === u.org && (u.role === 'admin' || (isStaff(u) && t.groupId !== null && u.groups.includes(t.groupId))))
+export function setTaskStatus(u: User, id: string, status: TaskStatus) {
+  const t = db.tasks.find((x) => x.id === id)
+  if (!t || !tasksFor(u).includes(t)) throw new Error('That task is not available')
+  const r = db.requests.find((x) => x.id === t.request)!
+  if (r.status !== 'fulfilling') throw new Error('This request is no longer being fulfilled')
+  if (!canTaskTransition(t.status, status)) throw new Error(`A ${t.status} task cannot become ${status}`)
+  t.status = status
+  if (db.tasks.filter((x) => x.request === r.id).every((x) => x.status === 'done') && canRequestTransition(r.status, 'closed')) r.status = 'closed'
+  audit(u.id, `${r.number} task ${status}`); commit()
+}
+export function cancelRequest(u: User, id: string, reason?: string) {
+  const r = db.requests.find((x) => x.id === id)
+  if (!r || r.requester !== u.id) throw new Error('That request is not available')
+  if (!CANCELLABLE.includes(r.status as never)) throw new Error('This request can no longer be cancelled')
+  const why = cleanReason(reason)
+  for (const a of db.approvals) if (a.request === r.id && a.decision === 'pending') a.decision = 'withdrawn'
+  r.status = 'cancelled'; r.cancelReason = why; audit(u.id, `${r.number} cancelled`); commit()
 }
 const adminOnly = (u: User) => { if (u.role !== 'admin') throw new Error('You are not authorized to do that.') }
 export function saveItem(u: User, v: { id?: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; fulfillmentGroupId: string | null }) {

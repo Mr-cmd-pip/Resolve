@@ -37,7 +37,7 @@ describe('requests cannot be written directly (the numbering and validation live
 describe('submit_request', () => {
   it('creates a numbered request owned by the caller, with a snapshot of what was asked', async () => {
     const [r] = await submit(U.emma, ITEM, { ...OK, [K.why]: 'Old one died', [K.charger]: true })
-    expect(r).toMatchObject({ number: 'REQ0000001', requester_id: U.emma, org_id: ORG_A, status: 'submitted' })
+    expect(r).toMatchObject({ number: 'REQ0000001', requester_id: U.emma, org_id: ORG_A, status: 'fulfilling' }) // no approval needed (0007): straight to fulfilment
     const [it] = await admin(db, `select * from requested_items where request_id = $1`, [r.id])
     expect(it).toMatchObject({ org_id: ORG_A, item_id: ITEM, item_name: 'New laptop' })
     expect(it.details).toEqual([{ label: 'Model', kind: 'select', value: 'MacBook' }, { label: 'Needed by', kind: 'date', value: '2026-12-31' }, { label: 'Justification', kind: 'text', value: 'Old one died' }, { label: 'Needs charger', kind: 'boolean', value: true }])
@@ -155,7 +155,7 @@ describe('seed-catalog.sql (the sample catalogue)', () => {
     await db.exec(sql); expect(await count()).toEqual(first)
     expect(first.i).toBeGreaterThanOrEqual(6)
     const [r] = await submit(U.emma, 'e0000000-0000-0000-0000-000000000001', { 'e1000000-0000-0000-0000-000000000001': 'MacBook Air', 'e1000000-0000-0000-0000-000000000002': '2027-01-15', 'e1000000-0000-0000-0000-000000000003': 'Replacement' })
-    expect(r.status).toBe('submitted')
+    expect(r.status).toBe('pending_approval') // New laptop needs approval from the help-desk manager (0007)
     expect(await message(submit(U.emma, 'e0000000-0000-0000-0000-000000000001', {}))).toBe('Model is required')
   })
 })

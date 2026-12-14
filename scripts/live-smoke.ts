@@ -1,5 +1,5 @@
 /**
- * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0005 applied; catalog checks need 0006 + seed-catalog.sql, users + seed.sql loaded).
+ * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0005 applied; catalog checks need 0006 + seed-catalog.sql; approval checks need 0007, users + seed.sql loaded).
  *   DEMO_PASSWORD='...' npx tsx --env-file=.env.local scripts/live-smoke.ts
  * Creates tickets and requests prefixed "SMOKE". Safe on a dev project only.
  */
@@ -76,5 +76,47 @@ else {
   const addField = await (await as('alex')).sb.from('catalog_item_fields').insert({ item_id: laptop.id, org_id: emma.me.orgId, label: 'SMOKE', kind: 'text' }).select('id')
   check('admin can add a field (and it is removed again)', !addField.error && (addField.data?.length ?? 0) === 1)
   if (addField.data?.[0]) await (await as('alex')).sb.from('catalog_item_fields').delete().eq('id', addField.data[0].id)
+}
+// ---- Phase 3B approvals and fulfilment (needs migration 0007). Skipped, not passed, if it is not applied. ----
+const lap = (await emma.catalog()).find((i) => i.name === 'New laptop')
+if (!lap) console.log('SKIP  approval checks: no sample catalogue')
+else {
+  const f = (label: string) => lap.fields.find((x) => x.label === label)!.id
+  const ans = { [f('Model')]: 'MacBook Air', [f('Needed by')]: '2027-01-15', [f('Business justification')]: 'SMOKE approvals' }
+  const gwen = await as('gwen'), ana = await as('ana'), alex = await as('alex'), bob = await as('bob')
+  const probe = await emma.submitRequest(lap.id, ans); const probeStatus = (await emma.requests(false)).find((r) => r.number === probe.number)?.status
+  if (probeStatus === 'submitted') console.log('SKIP  approval checks: apply supabase/apply-0007.sql first')
+  else {
+    const find = async (u: typeof gwen, n: string) => (await u.approvals()).find((a) => a.requestNumber === n)
+    const status = async (n: string) => (await emma.requests(false)).find((r) => r.number === n)?.status
+    check('requests made before 0007 were routed (none left "submitted")', !(await emma.requests(false)).some((r) => r.status === 'submitted'))
+    check('item needing approval waits for the group manager', probeStatus === 'pending_approval' && (await find(gwen, probe.number))?.decision === 'pending')
+    check('an agent has no approvals', (await ana.approvals()).length === 0)
+    const direct = await emma.sb.rpc('open_fulfilment', { p_req: probe.id }), routed = await emma.sb.rpc('route_request', { p_req: probe.id })
+    check('internal routing functions are not callable by clients', !!direct.error && !!routed.error, `${direct.error?.code} ${routed.error?.code}`)
+    const own = await gwen.submitRequest(lap.id, ans)
+    check('a manager never approves their own request (goes to the administrator)', !(await find(gwen, own.number)) && (await find(alex, own.number))?.decision === 'pending')
+    const ap = (await find(gwen, probe.number))!
+    check('an approver from another organisation cannot decide', /not available|authorized/.test((await rejects(bob.decideApproval(ap.id, 'approved'))) ?? ''))
+    const directly = await gwen.sb.from('approvals').update({ decision: 'approved' }).eq('id', ap.id).select('id')
+    check('approvers cannot write approvals directly', !!directly.error || (directly.data ?? []).length === 0, directly.error?.code ?? 'no rows')
+    check('rejection without a reason is refused', /reason is required/.test((await rejects(gwen.decideApproval(ap.id, 'rejected', ''))) ?? ''))
+    const race = await Promise.allSettled([gwen.decideApproval(ap.id, 'approved'), gwen.decideApproval(ap.id, 'rejected', 'SMOKE race')])
+    const won = race.filter((r) => r.status === 'fulfilled').length, final = await status(probe.number)
+    check('concurrent approve and reject: exactly one outcome', won === 1 && (final === 'fulfilling' || final === 'rejected'), `${won} succeeded, request is ${final}`)
+    if (final === 'fulfilling') {
+      const t = (await ana.tasks()).find((x) => x.requestNumber === probe.number)
+      check('the help-desk group\'s task list includes it (client-side filter; the server-side guard is the next check)', !!t && !(await (await as('ben')).tasks()).some((x) => x.requestNumber === probe.number))
+      check('a non-member cannot work the task', /not available/.test((await rejects((await as('ben')).setTaskStatus(t!.id, 'done'))) ?? ''))
+      await ana.setTaskStatus(t!.id, 'in_progress'); await ana.setTaskStatus(t!.id, 'done')
+      check('finishing the only task closes the request', (await status(probe.number)) === 'closed')
+    } else check('rejected request shows the reason to the requester', (await emma.requests(false)).find((r) => r.number === probe.number)?.rejectionReason === 'SMOKE race')
+    const rj = await emma.submitRequest(lap.id, ans); const rja = (await find(gwen, rj.number))!
+    await gwen.decideApproval(rja.id, 'rejected', 'SMOKE over budget')
+    check('requester sees why it was rejected', (await emma.requests(false)).find((r) => r.number === rj.number)?.rejectionReason === 'SMOKE over budget')
+    const cx = await emma.submitRequest(lap.id, ans); await emma.cancelRequest(cx.id, 'SMOKE cancel')
+    check('requester cancels before approval; approver is no longer asked', (await status(cx.number)) === 'cancelled' && (await find(gwen, cx.number))?.decision === 'withdrawn')
+    check('only the requester can cancel', /not available/.test((await rejects(gwen.cancelRequest((await emma.submitRequest(lap.id, ans)).id))) ?? ''))
+  }
 }
 console.log(failed ? `\n${failed} FAILED` : '\nAll live checks passed'); process.exit(failed ? 1 : 0)

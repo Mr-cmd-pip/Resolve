@@ -26,10 +26,11 @@ Definer functions run with their owner's rights, so each has `search_path = publ
 |---|---|---|
 | `auth_role`, `is_staff`, `in_group`, `can_see_profile` | RLS helpers; avoid policy recursion | yes (needed by policies) |
 | `reopen_incident` | Reopen within 7 days, checks caller | yes (RPC) |
-| `submit_request` | The only way to create a service request: validates answers against the item's field definitions, assigns the number, throttles | yes (RPC, signed-in only; `anon` revoked) |
+| `submit_request` | The only way to create a service request: validates answers, assigns the number, throttles, routes to approval or fulfilment | yes (RPC, signed-in only; `anon` revoked) |
+| `decide_approval`, `set_task_status`, `cancel_request` | The only ways to decide, work or cancel a request. Each locks the request row, re-checks the caller's authority and returns one uniform "not available" for strangers | yes (RPCs, signed-in only) |
 | `safe_uuid`, `sla_valid_*`, `valid_transition` | Pure helpers used by policies/constraints (not definers) | yes |
 | `set_incident_defaults`, `apply_workflows`, `log_creation`, `check_incident_assignee`, `throttle`, `audit_change`, `check_group_member`, `handle_new_user`, `article_*`, `sla_on_*`, `reject_secrets`, `lock_incident_dates` | Triggers | no (trigger firing does not need EXECUTE) |
-| `next_incident_number`, `next_request_number`, `catalog_check_answers`, `catalog_item_guard`, `catalog_field_guard`, `sla_*` engine, `sla_tick`, `sla_backfill` | Write tables clients cannot | no |
+| `next_incident_number`, `next_request_number`, `catalog_check_answers`, `route_request`, `open_fulfilment`, `request_approvers`, `request_valid_transition`, `task_valid_transition`, `request_guard`, `approval_guard`, `task_guard`, `catalog_item_guard`, `catalog_field_guard`, `sla_*` engine, `sla_tick`, `sla_backfill` | Write tables clients cannot | no |
 
 Test `clients can execute only the whitelisted functions`: the set of functions `authenticated` can execute equals the list above; `anon` executes none.
 
@@ -58,7 +59,7 @@ Method: write the tests first, run them against migrations 0001–0004, then fix
 
 ## Phase 3A review: service catalog (migration 0006)
 
-Method as in 2F: tests first (`supabase/tests/catalog.test.ts`, 49 checks), run against 0005, then fix in `0006_service_catalog.sql`. **44 of the 49 failed on 0005**; most only because `submit_request` did not exist yet. The ones that show real gaps in what was already deployed:
+Verified on the live dev project too (smoke test: forged insert and agent rewrite both return 42501). Method as in 2F: tests first (`supabase/tests/catalog.test.ts`, 49 checks), run against 0005, then fix in `0006_service_catalog.sql`. **44 of the 49 failed on 0005**; most only because `submit_request` did not exist yet. The ones that show real gaps in what was already deployed:
 
 | # | Finding on 0005 | Fix in 0006 |
 |---|---|---|
@@ -71,6 +72,20 @@ Method as in 2F: tests first (`supabase/tests/catalog.test.ts`, 49 checks), run 
 Defects in my own work caught by the tests before anything was applied: a `CHECK` that let a `select` field with no options through (a `NULL` condition passes a CHECK), fixed in 0006 itself because it had not been applied anywhere; and the isolation matrix reading a table the client rightly cannot read (`request_counters`), which now has all client privileges revoked.
 
 Other properties, each tested: unknown, inactive and other-organisation items all return the same message ("That service is not available") so item ids cannot be probed across organisations; a credential in a text answer is rejected; an item's form edited later does not change a submitted request (the question and answer are snapshotted); catalogue and request changes are audited with the real actor; 30 requests per user per hour, counted under a per-user advisory lock so a parallel burst cannot overshoot (unlike the incident throttle, which is not atomic).
+
+## Phase 3B review: approvals and fulfilment (migration 0007)
+
+Method as before: tests first (`supabase/tests/fulfillment.test.ts`, 30 checks), baseline on 0006 (29 fail: the machinery did not exist), then 0007. Nothing here is applied to the live project until you run `apply-0007.sql`.
+
+Rules, each with a test: approvers are the managers of the item's fulfilment group, else administrators, and **never the requester** (a group manager asking for their own group's item goes to an administrator); if nobody is eligible the request is **refused, not auto-approved**, and no number is used; at the moment of deciding the caller's own standing is re-checked (still an administrator or group manager, and not the requester), so someone demoted after assignment cannot act, while an approval assigned to an administrator stays valid if its group later gains a manager; the first decision wins and the other approvers' rows are withdrawn; rejection needs a reason (no credentials, 500 characters) and is copied to the request because requesters cannot read `approvals`; only members of a task's group, or an administrator, can move it, and only forward; a requester can cancel only before fulfilment starts; a trigger enforces the request, approval and task lifecycles even against the table owner; `approvals` and `fulfillment_tasks` stay closed to direct writes, and the old "approvals decide" policy (which would have let an approver rewrite the row) is dropped.
+
+Defect in my own first draft, caught by the cross-organisation test before anything was applied: `set_task_status` tested `not (auth_role(org) = 'admin' or ...)`. For a user with no role in that organisation `auth_role()` is NULL, so the whole condition was NULL, and `IF NULL` does not raise: **an administrator of another organisation could have moved a task**. Fixed with `coalesce(..., false)`; the other guards in the migration were re-read for the same pattern. Also caught: a PL/pgSQL variable named like a column (`reason`).
+
+Applying to existing data: the migration routes requests already `submitted` (the live project has two); tested by building a database at 0006, creating requests, running 0007 over it, and checking where each ended up. A request whose item needs approval but has no possible approver stays `submitted` and can still be cancelled.
+
+**What can still strand a request:** if the only approver is demoted or leaves, nothing reassigns the approval and there is no administrator override; the requester can cancel and resubmit. A reassignment feature is not built.
+
+Not provable in the test engine, so covered by a live-smoke check (written, not yet run): two simultaneous decisions on one approval produce exactly one outcome (`FOR UPDATE` on the request row).
 
 ## Throttling
 

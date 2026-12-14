@@ -33,6 +33,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await signInDemo(page, 'Alex Admin'); await scan(page, 'dashboard')
       await nav(page, 'Catalog').click(); await page.getByRole('button', { name: /Manage catalog/ }).click(); await scan(page, 'manage catalog')
       await page.getByRole('button', { name: /Edit.*New laptop/ }).click(); await scan(page, 'item editor dialog'); await page.keyboard.press('Escape')
+      await nav(page, 'Requests').click(); await page.getByRole('button', { name: 'Approvals' }).click(); await scan(page, 'approvals'); await page.getByRole('button', { name: 'Tasks', exact: true }).click(); await scan(page, 'tasks')
       await nav(page, 'Incidents').click(); await scan(page, 'incident table')
       await page.getByRole('button', { name: 'Board', exact: true }).click(); await scan(page, 'board')
       await page.getByLabel(`Move ${INC(5)} to`).selectOption('assigned'); await scan(page, 'board dialog')

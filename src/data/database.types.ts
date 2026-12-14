@@ -879,6 +879,7 @@ export type Database = {
           status: string
           rejection_reason: string | null
           created_at: string | null
+          cancel_reason: string | null
         }
         Insert: {
           id: string
@@ -888,6 +889,7 @@ export type Database = {
           status: string
           rejection_reason?: string | null
           created_at?: string | null
+          cancel_reason?: string | null
         }
         Update: {
           id?: string
@@ -897,6 +899,7 @@ export type Database = {
           status?: string
           rejection_reason?: string | null
           created_at?: string | null
+          cancel_reason?: string | null
         }
         Relationships: []
       }

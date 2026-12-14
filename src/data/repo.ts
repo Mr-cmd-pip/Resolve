@@ -22,7 +22,9 @@ export type ArticleRow = { id: string; title: string; body: string; category: st
 export type CatalogItem = { id: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; fulfillmentGroupId: string | null; fields: FieldDef[] }
 export type ItemInput = Omit<CatalogItem, 'id' | 'fields'> & { id?: string }
 export type FieldInput = Omit<FieldDef, 'id'> & { id?: string }
-export type RequestRow = { id: string; number: string; status: string; createdAt: string; requesterId: string; requesterName: string; itemName: string; details: RequestDetail[] }
+export type RequestRow = { id: string; number: string; status: string; createdAt: string; requesterId: string; requesterName: string; itemName: string; details: RequestDetail[]; rejectionReason?: string; cancelReason?: string }
+export type ApprovalRow = { id: string; decision: 'pending' | 'approved' | 'rejected' | 'withdrawn'; reason?: string; requestNumber: string; requestStatus: string; requesterName: string; itemName: string; createdAt: string; details: RequestDetail[] }
+export type TaskRow = { id: string; title: string; status: 'open' | 'in_progress' | 'done'; groupName: string; requestNumber: string; requestStatus: string; requesterName: string; details: RequestDetail[] }
 export const SORT_IDS = ['number', 'priority', 'status', 'createdAt'] as const
 export type SortId = (typeof SORT_IDS)[number]
 export type Sort = { id: SortId; desc: boolean }
@@ -61,6 +63,14 @@ export interface Repo {
   submitRequest(itemId: string, answers: Record<string, unknown>): Promise<{ id: string; number: string }>
   /** `all` is for staff; everyone else only ever receives their own. */
   requests(all: boolean): Promise<RequestRow[]>
+  /** Approvals assigned to me (pending first). The database picks approvers: managers of the item's group, else admins, never the requester. */
+  approvals(): Promise<ApprovalRow[]>
+  decideApproval(id: string, decision: 'approved' | 'rejected', reason?: string): Promise<void>
+  /** Fulfilment tasks I may work: my groups' (all, for admins). */
+  tasks(): Promise<TaskRow[]>
+  setTaskStatus(id: string, status: TaskRow['status']): Promise<void>
+  /** Requester only, and only before fulfilment starts. */
+  cancelRequest(id: string, reason?: string): Promise<void>
   /** Admin only. */
   saveItem(v: ItemInput): Promise<string>
   saveField(itemId: string, v: FieldInput): Promise<void>

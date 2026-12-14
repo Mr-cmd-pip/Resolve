@@ -32,7 +32,7 @@ test.describe('service catalog', () => {
     await expect(page.getByRole('status').filter({ hasText: 'REQ0000001' })).toBeVisible()
     await page.getByRole('button', { name: 'View my requests' }).click()
     await expect(page.getByRole('heading', { name: 'My requests' })).toBeVisible()
-    await page.getByText('REQ0000001').click()
+    await page.locator('summary').filter({ hasText: 'REQ0000001' }).click()
     await expect(page.getByText('MacBook Air')).toBeVisible(); await expect(page.getByText('2027-01-15')).toBeVisible()
   })
 
@@ -53,7 +53,7 @@ test.describe('service catalog', () => {
     await switchTo(page, 'Ana Ruiz'); await nav(page, 'Requests').click()
     await expect(page.getByText('No requests yet')).toBeVisible()
     await page.getByLabel('Everyone\'s requests').check()
-    await expect(page.getByText('REQ0000001')).toBeVisible(); await expect(page.getByText('Emma Larsen')).toBeVisible()
+    await expect(page.locator('summary').filter({ hasText: 'REQ0000001' })).toBeVisible(); await expect(page.getByText('Emma Larsen')).toBeVisible()
   })
 
   test('36 an admin can add an item and a field; requesters see it; switching it off removes it from the catalog', async ({ page }) => {
@@ -88,7 +88,7 @@ test.describe('service catalog', () => {
     await dialog(page).getByRole('button', { name: /Remove field Item/ }).click()
     await page.getByRole('button', { name: 'Remove', exact: true }).click()
     await dialog(page).first().getByRole('button', { name: 'Close' }).click()
-    await switchTo(page, 'Emma Larsen'); await nav(page, 'Requests').click(); await page.getByText('REQ0000001').click()
+    await switchTo(page, 'Emma Larsen'); await nav(page, 'Requests').click(); await page.locator('summary').filter({ hasText: 'REQ0000001' }).click()
     await expect(page.getByText('Monitor', { exact: true })).toBeVisible()
   })
 })

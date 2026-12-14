@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Settings } from 'lucide-react'
+import { clsx } from 'clsx'
 import { Async, useAct } from './hooks'
+import { Answers, Approvals, Tasks } from './Fulfilment'
 import { ConfirmModal, Modal } from './Dialog'
-import { useRepo, type CatalogItem, type RequestRow } from '../data/repo'
+import { isStaffRole, useRepo, type CatalogItem, type RequestRow } from '../data/repo'
+import { CANCELLABLE } from '../domain/requestLifecycle'
 import { DATE_MAX, DATE_MIN, MAX_TEXT, validateAnswers, type FieldDef, type FieldKind } from '../domain/catalog'
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-const show = (v: unknown) => (typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v))
 
 /** Browse the offered services; each opens a form built from the item's field definitions. */
 export function Catalog({ manage, seeRequests }: { manage: () => void; seeRequests: () => void }) {
@@ -81,11 +83,39 @@ function FieldInput({ f, value, onChange }: { f: FieldDef; value: unknown; onCha
   return <div>{label}<textarea id={id} rows={3} maxLength={MAX_TEXT} className="input" {...req} value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} /></div>
 }
 
-/** Requests I made; staff can switch to everyone's. Fulfilment and approval arrive in Phase 3B, so every request is still "submitted". */
+const BADGE: Record<string, string> = {
+  pending_approval: 'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100', rejected: 'bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100', fulfilling: 'bg-blue-100 text-blue-900 dark:bg-blue-900 dark:text-blue-100',
+  closed: 'bg-green-100 text-green-900 dark:bg-green-900 dark:text-green-100',
+}
+const LABEL: Record<string, string> = { pending_approval: 'waiting for approval', fulfilling: 'being fulfilled', submitted: 'submitted' }
+
+/** The requests workspace: everyone has their requests; staff also get the approvals assigned to them and their groups' tasks. */
 export function Requests() {
   const repo = useRepo()
-  const staff = repo.me.role !== 'requester' && repo.me.role !== 'knowledge_manager'
+  const staff = isStaffRole(repo.me.role)
+  const [tab, setTab] = useState<'requests' | 'approvals' | 'tasks'>('requests')
+  const pending = useQuery({ queryKey: ['approvals'], queryFn: () => repo.approvals(), enabled: staff })
+  const waiting = (pending.data ?? []).filter((a) => a.decision === 'pending').length
+  const tabs = [['requests', 'Requests'], ...(staff ? [['approvals', waiting ? `Approvals (${waiting})` : 'Approvals'], ['tasks', 'Tasks']] : [])] as [typeof tab, string][]
+  return (
+    <div className="space-y-3">
+      {tabs.length > 1 && <div role="group" aria-label="Requests workspace" className="flex gap-1 border-b border-slate-200 dark:border-slate-800">
+        {tabs.map(([id, label]) => <button key={id} aria-current={tab === id ? 'true' : undefined} onClick={() => setTab(id)}
+          className={clsx('-mb-px border-b-2 px-3 py-2 text-sm font-medium', tab === id ? 'border-blue-600 text-blue-700 dark:text-blue-300' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100')}>{label}</button>)}</div>}
+      <div>
+        {tab === 'requests' && <RequestList />}{tab === 'approvals' && <Approvals />}{tab === 'tasks' && <Tasks />}
+      </div>
+    </div>
+  )
+}
+
+function RequestList() {
+  const repo = useRepo()
+  const staff = isStaffRole(repo.me.role)
   const [all, setAll] = useState(false)
+  const [cancel, setCancel] = useState<RequestRow | null>(null)
+  const [why, setWhy] = useState('')
+  const { err, run, busy } = useAct()
   const q = useQuery({ queryKey: ['requests', all], queryFn: () => repo.requests(all) })
   return (
     <div className="space-y-3">
@@ -93,6 +123,7 @@ export function Requests() {
         <h1 className="text-xl font-semibold">{all ? 'All requests' : 'My requests'}</h1>
         {staff && <label className="ml-auto flex items-center gap-2 text-sm"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Everyone's requests</label>}
       </div>
+      {err && <p role="alert" className="rounded-md bg-red-50 p-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{err}</p>}
       <Async q={q}>{(rows: RequestRow[]) => rows.length === 0
         ? <p className="card p-4 text-sm text-slate-600 dark:text-slate-400">No requests yet. Pick a service from the catalog.</p>
         : <ul className="space-y-2">{rows.map((r) => (
@@ -100,13 +131,19 @@ export function Requests() {
             <details>
               <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-mono text-sm font-semibold">{r.number}</span><span className="font-medium">{r.itemName}</span>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs dark:bg-slate-800">{r.status.replace('_', ' ')}</span>
+                <span className={clsx('rounded px-2 py-0.5 text-xs', BADGE[r.status] ?? 'bg-slate-100 dark:bg-slate-800')}>{LABEL[r.status] ?? r.status.replace('_', ' ')}</span>
                 <span className="ml-auto text-xs text-slate-600 dark:text-slate-400">{all ? `${r.requesterName} · ` : ''}{fmt(r.createdAt)}</span>
               </summary>
-              <dl className="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">{r.details.map((d, k) => <div key={k} className="contents"><dt className="text-slate-600 dark:text-slate-400">{d.label}</dt><dd>{show(d.value)}</dd></div>)}</dl>
+              <div className="mt-2 space-y-2"><Answers details={r.details} />
+                {r.rejectionReason && <p className="rounded-md bg-red-50 p-2 text-sm text-red-900 dark:bg-red-950 dark:text-red-200"><b>Rejected:</b> {r.rejectionReason}</p>}
+                {r.cancelReason && <p className="text-sm text-slate-600 dark:text-slate-400">Cancelled: {r.cancelReason}</p>}
+                {r.requesterId === repo.me.id && CANCELLABLE.includes(r.status as never) && <button className="btn-ghost" onClick={() => { setWhy(''); setCancel(r) }}>Cancel request<span className="sr-only"> {r.number}</span></button>}
+              </div>
             </details>
           </li>))}</ul>}
       </Async>
+      {cancel && <ConfirmModal title={`Cancel ${cancel.number}?`} danger confirmLabel="Cancel request" busy={busy} error={err} onClose={() => setCancel(null)} onConfirm={async () => { if (await run(() => repo.cancelRequest(cancel.id, why))) setCancel(null) }}>
+        <p>Nobody will be asked to approve or work on it. This can't be undone.</p><label className="label" htmlFor="why">Reason (optional)</label><input id="why" maxLength={500} className="input" value={why} onChange={(e) => setWhy(e.target.value)} /></ConfirmModal>}
     </div>
   )
 }
@@ -123,7 +160,7 @@ export function CatalogAdmin({ back }: { back: () => void }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">Manage catalog</h1><button className="btn-ghost" onClick={back}>Back to catalog</button><button className="btn ml-auto" onClick={() => setEdit('new')}>New item</button></div>
-      <p className="text-sm text-slate-600 dark:text-slate-400">"Requires approval" is recorded now and takes effect when approvals are built (Phase 3B). Requests are submitted either way.</p>
+      <p className="text-sm text-slate-600 dark:text-slate-400">Items that require approval wait for the managers of their fulfilment group (or an administrator if the group has none; never the requester). A request for such an item is refused if nobody else could approve it. Changes apply to new requests only.</p>
       <Async q={q}>{(items) => <ul className="space-y-2">{items.map((i) => (
         <li key={i.id} className="card flex flex-wrap items-center gap-2 p-3"><b>{i.name}</b><span className="text-xs text-slate-600 dark:text-slate-400">{i.category} · {i.fields.length} field{i.fields.length === 1 ? '' : 's'}</span>
           {!i.active && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 dark:bg-amber-900 dark:text-amber-100">Not offered</span>}

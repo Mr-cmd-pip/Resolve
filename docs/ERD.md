@@ -2,7 +2,7 @@
 
 > **Generated** by `npm run erd` from the migrations in `supabase/migrations/` (applied to PostgreSQL in PGlite, then read from the system catalogs). Do not edit by hand; re-run after a migration.
 
-**37 tables · 56 foreign keys · 61 RLS policies · 29 triggers** (public schema). `profiles.id` also references Supabase's `auth.users`, which is outside this schema.
+**37 tables · 56 foreign keys · 59 RLS policies · 34 triggers** (public schema). `profiles.id` also references Supabase's `auth.users`, which is outside this schema.
 
 Notation: `}o--||` many-to-one, `}o--o|` many-to-one with the FK nullable, `|o--||` one-to-one. PK/FK marks key columns. Entities shown without columns are neighbours from another group.
 
@@ -385,8 +385,8 @@ erDiagram
 | `knowledge_article_versions` | 1 | 0 |
 | `knowledge_feedback` | 2 | 0 |
 
-## Service catalog and requests (approvals and fulfilment: schema only)
-![Service catalog and requests (approvals and fulfilment: schema only)](erd/service-catalog-and-requests.png)
+## Service catalog and requests
+![Service catalog and requests](erd/service-catalog-and-requests.png)
 
 <details><summary>Mermaid source</summary>
 
@@ -421,6 +421,7 @@ erDiagram
         text status
         text rejection_reason
         timestamptz created_at
+        text cancel_reason
     }
     requested_items {
         uuid id PK
@@ -471,11 +472,11 @@ erDiagram
 |---|---|---|
 | `service_catalog_items` | 2 | 2 |
 | `catalog_item_fields` | 2 | 2 |
-| `service_requests` | 1 | 1 |
+| `service_requests` | 1 | 2 |
 | `requested_items` | 2 | 0 |
 | `request_counters` | 0 | 0 |
-| `fulfillment_tasks` | 2 | 0 |
-| `approvals` | 2 | 0 |
+| `fulfillment_tasks` | 1 | 2 |
+| `approvals` | 1 | 2 |
 
 ## Assets (schema only, UI not built)
 ![Assets (schema only, UI not built)](erd/assets.png)
