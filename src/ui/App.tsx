@@ -14,9 +14,11 @@ import { Knowledge } from './Knowledge'
 import { ConfirmModal } from './Dialog'
 import { Catalog, CatalogAdmin, Requests } from './Catalog'
 import { Bell_, Notifications } from './Notifications'
+import { Reports } from './Reports'
+import { Assets } from './Assets'
 
-type Route = { page: 'dash' | 'new' | 'kb' | 'mine' | 'catalog' | 'catalog-admin' | 'notifications' } | { page: 'requests'; tab?: 'requests' | 'approvals' | 'tasks' } | { page: 'queue'; filters?: Filters } | { page: 'detail'; id: string }
-const TITLES = { dash: 'Service desk', queue: 'Incidents', new: 'Report an issue', kb: 'Knowledge base', mine: 'My tickets', detail: 'Ticket', catalog: 'Service catalog', requests: 'Requests', 'catalog-admin': 'Manage catalog', notifications: 'Notifications' }
+type Route = { page: 'dash' | 'new' | 'kb' | 'mine' | 'catalog' | 'catalog-admin' | 'notifications' | 'reports' | 'assets' } | { page: 'requests'; tab?: 'requests' | 'approvals' | 'tasks' } | { page: 'queue'; filters?: Filters } | { page: 'detail'; id: string }
+const TITLES = { dash: 'Service desk', queue: 'Incidents', new: 'Report an issue', kb: 'Knowledge base', mine: 'My tickets', detail: 'Ticket', catalog: 'Service catalog', requests: 'Requests', 'catalog-admin': 'Manage catalog', notifications: 'Notifications', reports: 'Reports', assets: 'Assets' }
 
 /** The signed-in application; backend-agnostic (demo or live repo). */
 export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }) {
@@ -74,12 +76,15 @@ export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }
             </div>
           </header>
           <main id="main" ref={main} tabIndex={-1} className="mx-auto max-w-7xl p-4 outline-none">
-            {route.page === 'dash' && <Dashboard open={(id) => go({ page: 'detail', id })} drill={(filters) => go({ page: 'queue', filters })} />}
+            {route.page === 'dash' && <Dashboard assets={() => go({ page: 'assets' })} reports={() => go({ page: 'reports' })} open={(id) => go({ page: 'detail', id })} drill={(filters) => go({ page: 'queue', filters })} />}
+            {route.page === 'mine' && !staff && <div className="mb-2 flex justify-end"><button className="btn-ghost" onClick={() => go({ page: 'assets' })}>My assets</button></div>}
             {(route.page === 'queue' || route.page === 'mine') && <Queue key={route.page === 'queue' ? JSON.stringify(route.filters ?? {}) : 'mine'} initial={route.page === 'queue' ? route.filters : undefined} open={(id) => go({ page: 'detail', id })} mine={route.page === 'mine'} onNew={() => go({ page: 'new' })} />}
             {route.page === 'new' && <NewIncident done={(id) => go({ page: 'detail', id })} />}
             {route.page === 'kb' && <Knowledge />}
             {route.page === 'catalog' && <Catalog manage={() => go({ page: 'catalog-admin' })} seeRequests={() => go({ page: 'requests' })} />}
             {route.page === 'requests' && <Requests key={route.tab ?? 'requests'} initial={route.tab} />}
+            {route.page === 'reports' && <Reports />}
+            {route.page === 'assets' && <Assets />}
             {route.page === 'notifications' && <Notifications openIncident={(id) => go({ page: 'detail', id })} openRequests={(tab) => go({ page: 'requests', tab })} />}
             {route.page === 'catalog-admin' && <CatalogAdmin back={() => go({ page: 'catalog' })} />}
             {route.page === 'detail' && <Detail id={route.id} back={() => go({ page: staff ? 'queue' : 'mine' })} />}

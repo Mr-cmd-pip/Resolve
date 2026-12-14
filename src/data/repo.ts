@@ -27,6 +27,10 @@ export type ApprovalRow = { id: string; decision: 'pending' | 'approved' | 'reje
 export type TaskRow = { id: string; title: string; status: 'open' | 'in_progress' | 'done'; groupName: string; requestNumber: string; requestStatus: string; requesterName: string; details: RequestDetail[] }
 export type NotificationRow = { id: string; kind: string; body: string; refId: string | null; createdAt: string; read: boolean }
 export type AttachmentRow = { id: string; fileName: string; mime: string; size: number; uploaderName: string; createdAt: string }
+import type { Report } from '../domain/reports'
+import type { AssetKind, AssetStatus } from '../domain/assets'
+export type AssetRow = { id: string; kind: AssetKind; name: string; serial: string; status: AssetStatus; warrantyUntil: string | null; holderId: string | null; holderName: string | null }
+export type AssetForm = { kind: AssetKind; name: string; serial: string; status: AssetStatus; warrantyUntil: string | null }
 export const SORT_IDS = ['number', 'priority', 'status', 'createdAt'] as const
 export type SortId = (typeof SORT_IDS)[number]
 export type Sort = { id: SortId; desc: boolean }
@@ -59,6 +63,16 @@ export interface Repo {
   reopen(id: string): Promise<void>
   rate(id: string, rating: number): Promise<void>
   dashboard(): Promise<Dashboard>
+  /** Staff see every asset in the organisation; anyone else sees only what they hold right now. */
+  assets(): Promise<AssetRow[]>
+  /** Administrators only. Editing never assigns, deletes or un-retires: use assign and return. Nobody deletes an asset. */
+  saveAsset(id: string | null, f: AssetForm): Promise<void>
+  assignAsset(id: string, userId: string): Promise<void>
+  returnAsset(id: string, to: 'in_stock' | 'in_repair'): Promise<void>
+  /** Staff: members of the organisation, for choosing an assignee. */
+  people(): Promise<{ id: string; name: string }[]>
+  /** Staff only. Computed by the database under the caller's own visibility (an agent's numbers cover the tickets they can see, not the organisation). Calendar hours; days bucketed in `tz`. */
+  report(from: string, to: string, tz: string): Promise<Report>
   articles(): Promise<ArticleRow[]>
   articleHelpful(id: string): Promise<void>
   setArticleStatus(id: string, s: ArticleRow['status']): Promise<void>

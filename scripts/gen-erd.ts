@@ -11,7 +11,7 @@ const DOMAINS: Record<string, string[]> = {
   'Automation, notifications and audit': ['workflow_rules', 'workflow_execution_logs', 'notifications', 'audit_logs'],
   'Knowledge base': ['knowledge_bases', 'knowledge_articles', 'knowledge_article_versions', 'knowledge_feedback'],
   'Service catalog and requests': ['service_catalog_items', 'catalog_item_fields', 'service_requests', 'requested_items', 'request_counters', 'fulfillment_tasks', 'approvals'],
-  'Assets (schema only, UI not built)': ['assets', 'asset_assignments'],
+  'Assets': ['assets', 'asset_assignments'],
 }
 
 const db = await makeDb()

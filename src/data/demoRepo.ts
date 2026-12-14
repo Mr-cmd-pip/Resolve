@@ -1,4 +1,6 @@
 import * as S from './store'
+import { validateAsset } from '../domain/assets'
+import { buildReport, rangeError } from '../domain/reports'
 import { MSG, textLooksSecret, validateFile } from '../domain/attachments'
 import { isStaffRole, SORT_IDS, type ArticleRow, type Dashboard, type Filters, type IncidentRow, type Repo, type SavedView } from './repo'
 
@@ -51,6 +53,19 @@ export function demoRepo(userId: string): Repo {
     addComment: (id, b, internal) => wrap(() => S.addComment(u, id, b, internal)),
     reopen: (id) => wrap(() => S.reopen(u, id)),
     rate: (id, n) => wrap(() => S.rate(u, id, n)),
+    assets: async () => S.assetsFor(u).map((a) => ({ id: a.id, kind: a.kind, name: a.name, serial: a.serial, status: a.status, warrantyUntil: a.warranty, holderId: a.holder, holderName: a.holder ? S.userName(a.holder) : null })),
+    saveAsset: async (id, f) => { const bad = validateAsset(f); if (bad) throw new Error(bad); S.saveAsset(u, id, { ...f, warranty: f.warrantyUntil }) },
+    assignAsset: async (id, to) => S.assignAsset(u, id, to),
+    returnAsset: async (id, st) => S.returnAsset(u, id, st),
+    people: async () => S.snapshotDB().users.filter((x) => x.org === u.org).map((x) => ({ id: x.id, name: x.name })).sort((a, b) => a.name.localeCompare(b.name)),
+    report: async (from, to, tz) => {
+      const bad = rangeError(from, to, tz); if (bad) throw new Error(bad)
+      if (!staff) throw new Error('Reports are for staff')
+      const db = S.snapshotDB(), gname = (id: string | null) => db.groups.find((g) => g.id === id)?.name ?? null
+      const list = visible().map((i) => { const r = S.slaFor(i, 'resolution'); return { i, rep: { created: i.createdAt, resolved: i.resolvedAt ?? null, status: i.status, group: gname(i.groupId), res: r ? { stopped: r.stopped, breached: r.breached, priority: i.priority } : undefined } } })
+      return buildReport({ incidents: list.map((x) => x.rep), surveys: list.filter((x) => x.i.rating && x.i.resolvedAt).map((x) => ({ at: x.i.resolvedAt!, rating: x.i.rating! })), from, to, tz, now: db.now,
+        note: 'Demo data: response-time clocks are not recorded here, and satisfaction is dated by the resolution. The live database reports both.' })
+    },
     async dashboard(): Promise<Dashboard> {
       const d = S.snapshotDB(); const mine = visible()
       const active = mine.filter((i) => !['resolved', 'closed', 'cancelled'].includes(i.status)).map((i) => row(i, true))

@@ -1,8 +1,8 @@
 erDiagram
     approvals }o--|| profiles : ""
     approvals }o--|| service_requests : ""
-    asset_assignments }o--o| assets : ""
-    asset_assignments }o--o| profiles : ""
+    asset_assignments |o--|| assets : ""
+    asset_assignments }o--|| profiles : ""
     assets }o--|| organizations : ""
     assignment_groups }o--|| organizations : ""
     business_calendars }o--|| organizations : ""

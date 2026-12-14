@@ -84,3 +84,16 @@
 - Tests: 17 new unit/database tests (316 total), 3 new browser scenarios (51), 11 new live-smoke checks against the real Storage server, all passing (59 total). Three older hardening tests rewritten on purpose.
 - Limits: contents not scanned server-side, no internal attachments, no delete, no request attachments, Storage limits only verifiable live.
 
+## Phase 3E: reports (staff)
+- Migration `0010_reports.sql` (+ `apply-0010.sql`): `report_summary()`, one security-invoker function, so every figure respects the caller's own row-level security. Volume per day, median time to resolve, SLA compliance (clocks stopped in the range, by priority), open backlog by group and age, satisfaction. Range up to 366 days, day buckets in a named time zone.
+- UI: Reports page from the dashboard, with a data table under every chart, an agent-scope label and a CSV of totals only (formula-safe). Demo mode builds the same report from its store and says plainly which parts it cannot supply (no response-clock history).
+- Tests: 18 new unit/database tests (334 total), 4 browser scenarios (55), reports in the axe scan, 7 read-only live checks.
+- Limits: calendar hours not business hours, no scheduled or emailed reports, untested at large volumes.
+
+## Phase 3F: assets
+- Migration `0011_assets.sql` (+ `apply-0011.sql`): fixes the unlocked asset tables (any agent could write or delete any asset), adds the status rules, one open assignment per asset, `assign_asset` / `return_asset`, audit, and a holder-must-still-be-a-member read rule. Repairs old free-text statuses.
+- UI: Assets page (staff: filter, assign, return; administrators: add, edit, retire) from the dashboard, and "My assets" for requesters from My tickets. Demo mode mirrors the rules with four fictional assets.
+- Tests: 16 new unit/database tests (350 total), 4 browser scenarios (59), assets in the axe scan, 11 live-smoke checks that create no tickets.
+- Limits: no delete, no incident links, no relationships, no warranty alerts, no import; a bare licence key is not detected.
+- Docs fix: README and CASE_STUDY had claimed the asset tables were locked against client writes; they were not.
+

@@ -29,10 +29,12 @@ export type Article = { id: string; org: string; title: string; body: string; ca
 export type Item = { id: string; org: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; groupId: string | null; fields: FieldDef[] }
 export type Req = { id: string; org: string; number: string; requester: string; status: string; at: string; itemId: string; itemName: string; details: RequestDetail[]; rejectionReason?: string; cancelReason?: string }
 export type Note = { id: string; org: string; user: string; kind: string; ref: string | null; body: string; at: string; read: boolean }
+export type Asset = { id: string; org: string; kind: 'computer' | 'license' | 'network'; name: string; serial: string; status: 'in_stock' | 'in_use' | 'in_repair' | 'retired'; warranty: string | null }
+export type Assign = { id: string; asset: string; user: string; from: string; to: string | null }
 export type Att = { id: string; incident: string; org: string; name: string; mime: string; size: number; by: string; at: string }
 export type Appr = { id: string; request: string; org: string; approver: string; decision: 'pending' | 'approved' | 'rejected' | 'withdrawn'; reason?: string; at: string }
 export type Task = { id: string; request: string; org: string; title: string; groupId: string | null; status: TaskStatus }
-type DB = { attachments: Att[]; notifications: Note[]; approvals: Appr[]; tasks: Task[]; items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
+type DB = { assets: Asset[]; assignments: Assign[]; attachments: Att[]; notifications: Note[]; approvals: Appr[]; tasks: Task[]; items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
 
 export const CATEGORIES = ['Network', 'Hardware', 'Software', 'Email', 'Access', 'Security']
 export const RULES: WfRule[] = [
@@ -48,6 +50,12 @@ export const RULES: WfRule[] = [
 export const CAL = DEFAULT_CAL
 
 const ORG = 'org-acme'
+const seedAssets = (): Asset[] => [
+  { id: 'ast-1', org: ORG, kind: 'computer', name: 'Laptop LT-0001', serial: 'DEMO-LT-0001', status: 'in_use', warranty: '2027-09-30' },
+  { id: 'ast-2', org: ORG, kind: 'computer', name: 'Laptop LT-0002', serial: 'DEMO-LT-0002', status: 'in_stock', warranty: '2028-01-31' },
+  { id: 'ast-3', org: ORG, kind: 'license', name: 'Design software seat', serial: 'DEMO-SEAT-17', status: 'in_stock', warranty: null },
+  { id: 'ast-4', org: ORG, kind: 'network', name: 'Switch SW-HQ-2', serial: 'DEMO-SW-0002', status: 'in_repair', warranty: '2026-06-30' },
+]
 const mk = (id: string, name: string, role: Role, groups: string[] = []): User => ({ id, name, email: `${id}@acme.example`, role, groups, org: ORG })
 const t = (h: number) => new Date(Date.parse('2026-12-14T03:00:00Z') - h * 3600_000).toISOString()
 
@@ -73,7 +81,7 @@ function seed(): DB {
   ]
   const history: History[] = incidents.map((i) => ({ incident: i.id, from: null, to: 'new', actor: i.caller, at: i.createdAt }))
   return {
-    attachments: [], notifications: [], approvals: [], tasks: [], items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
+    assets: seedAssets(), assignments: [{ id: 'as-1', asset: 'ast-1', user: 'emma', from: '2026-11-02T09:00:00.000Z', to: null }], attachments: [], notifications: [], approvals: [], tasks: [], items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
     comments: [
       { id: 'c1', incident: 'inc-1', author: 'ben', body: 'Seeing packet loss on the gateway. Can you tell me which VPN client version you run?', at: t(28), internal: false },
       { id: 'c2', incident: 'inc-1', author: 'ben', body: 'Gateway firmware is two versions behind; schedule an upgrade window.', at: t(27), internal: true },
@@ -89,7 +97,7 @@ function seed(): DB {
 }
 
 const KEY = 'resolve-demo-v1'
-let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; d.approvals ??= []; d.tasks ??= []; d.notifications ??= []; d.attachments ??= []; return d } } catch { /* fall through */ } return seed() })()
+let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; d.approvals ??= []; d.tasks ??= []; d.notifications ??= []; d.attachments ??= []; d.assets ??= seedAssets(); d.assignments ??= [{ id: 'as-1', asset: 'ast-1', user: 'emma', from: '2026-11-02T09:00:00.000Z', to: null }]; return d } } catch { /* fall through */ } return seed() })()
 const subs = new Set<() => void>()
 let snap = { db }
 const commit = () => { snap = { db: { ...db } }; try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* quota */ } subs.forEach((f) => f()) }
@@ -186,6 +194,34 @@ export function addAttachment(u: User, incident: string, file: File) {
   blobs.set(a.id, file); db.attachments.push(a); audit(u.id, `${i.number} attachment added`); commit()
 }
 export const attachmentBlob = (u: User, id: string) => { const a = db.attachments.find((x) => x.id === id); const i = a && byId(a.incident); return i && canSee(u, i) ? blobs.get(id) : undefined }
+// ---- Assets (mirrors migration 0011: asset_guard, assign_asset, return_asset, RLS). Nobody deletes; retiring replaces it. ----
+const holderOf = (id: string) => db.assignments.find((a) => a.asset === id && !a.to)
+export const assetsFor = (u: User) => db.assets.filter((a) => a.org === u.org && (isStaff(u) || holderOf(a.id)?.user === u.id)).map((a) => ({ ...a, holder: holderOf(a.id)?.user ?? null }))
+export function saveAsset(u: User, id: string | null, f: { kind: Asset['kind']; name: string; serial: string; status: Asset['status']; warranty: string | null }) {
+  if (u.role !== 'admin') throw new Error('Only administrators can change assets.')
+  const a = id ? db.assets.find((x) => x.id === id && x.org === u.org) : null
+  if (id && !a) throw new Error('Only administrators can change assets.')
+  if (!id && !['in_stock', 'in_repair'].includes(f.status)) throw new Error('New assets start in stock or in repair')
+  if (a && f.status !== a.status && (a.status === 'in_use' || f.status === 'in_use')) throw new Error('Use assign and return to change who holds an asset')
+  if (a && a.status === 'retired' && f.status !== 'retired') throw new Error('A retired asset cannot be changed back')
+  const next = { kind: f.kind, name: f.name.trim(), serial: f.serial.trim(), status: f.status, warranty: f.warranty || null }
+  if (a) Object.assign(a, next); else db.assets.push({ id: crypto.randomUUID(), org: u.org, ...next })
+  audit(u.id, `asset ${next.name} ${a ? 'updated' : 'created'}`); commit()
+}
+export function assignAsset(u: User, id: string, to: string) {
+  const a = db.assets.find((x) => x.id === id && x.org === u.org)
+  if (!a || !isStaff(u)) throw new Error('That asset is not available')
+  if (a.status !== 'in_stock') throw new Error('Only assets in stock can be assigned')
+  if (!db.users.some((x) => x.id === to && x.org === u.org)) throw new Error('That person is not in this organisation')
+  a.status = 'in_use'; db.assignments.push({ id: crypto.randomUUID(), asset: a.id, user: to, from: nowIso(), to: null }); audit(u.id, `asset ${a.name} assigned`); commit()
+}
+export function returnAsset(u: User, id: string, status: 'in_stock' | 'in_repair') {
+  const a = db.assets.find((x) => x.id === id && x.org === u.org)
+  if (!a || !isStaff(u)) throw new Error('That asset is not available')
+  if (!['in_stock', 'in_repair'].includes(status)) throw new Error('Return an asset to stock or to repair')
+  const h = holderOf(a.id); if (!h) throw new Error('That asset is not assigned')
+  h.to = nowIso(); a.status = status; audit(u.id, `asset ${a.name} returned`); commit()
+}
 export function addComment(u: User, id: string, body: string, internal: boolean) {
   const i = byId(id)
   if (!canSee(u, i)) throw new Error('Not authorized')

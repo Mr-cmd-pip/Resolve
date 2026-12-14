@@ -2,7 +2,7 @@
 
 > **Generated** by `npm run erd` from the migrations in `supabase/migrations/` (applied to PostgreSQL in PGlite, then read from the system catalogs). Do not edit by hand; re-run after a migration.
 
-**37 tables · 56 foreign keys · 58 RLS policies · 39 triggers** (public schema). `profiles.id` also references Supabase's `auth.users`, which is outside this schema.
+**37 tables · 56 foreign keys · 60 RLS policies · 43 triggers** (public schema). `profiles.id` also references Supabase's `auth.users`, which is outside this schema.
 
 Notation: `}o--||` many-to-one, `}o--o|` many-to-one with the FK nullable, `|o--||` one-to-one. PK/FK marks key columns. Entities shown without columns are neighbours from another group.
 
@@ -478,8 +478,8 @@ erDiagram
 | `fulfillment_tasks` | 1 | 3 |
 | `approvals` | 1 | 3 |
 
-## Assets (schema only, UI not built)
-![Assets (schema only, UI not built)](erd/assets.png)
+## Assets
+![Assets](erd/assets.png)
 
 <details><summary>Mermaid source</summary>
 
@@ -502,16 +502,16 @@ erDiagram
         timestamptz from_at
         timestamptz to_at
     }
-    asset_assignments }o--o| assets : "asset_id"
-    asset_assignments }o--o| profiles : "user_id"
+    asset_assignments |o--|| assets : "asset_id"
+    asset_assignments }o--|| profiles : "user_id"
     assets }o--|| organizations : "org_id"
 ```
 </details>
 
 | Table | RLS policies | Triggers |
 |---|---|---|
-| `assets` | 2 | 0 |
-| `asset_assignments` | 2 | 0 |
+| `assets` | 4 | 2 |
+| `asset_assignments` | 2 | 2 |
 
 ## What the diagrams do not show
 **Tenant column without a foreign key.** 17 tables carry an `org_id` that is *not* a foreign key to `organizations` (`approvals`, `asset_assignments`, `audit_logs`, `catalog_item_fields`, `fulfillment_tasks`, `incident_attachments`, `incident_comments`, `incident_status_history`, `incident_work_notes`, `knowledge_article_versions`, `knowledge_feedback`, `notifications`, `requested_items`, `satisfaction_surveys`, `sla_events`, `ticket_slas`, `workflow_execution_logs`). On child rows (comments, notes, history, attachments, surveys, versions) it is a denormalised copy of the parent's organisation used by row-level security; on audit and notification rows it is the tenant key itself. Neither has referential integrity: consistency is enforced by policies and triggers, and tested (`supabase/tests/isolation.test.ts`, `hardening.test.ts`), not by a constraint. A composite foreign key `(org_id, parent_id)` would make the database enforce it structurally: a candidate improvement, not done.

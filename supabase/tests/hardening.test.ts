@@ -8,7 +8,7 @@ const inc = (like: string) => one(`select * from incidents where short_descripti
 beforeAll(async () => { db = await makeDb(process.env.UP_TO ? { upTo: process.env.UP_TO } : {}) })
 
 describe('function & table exposure', () => {
-  const ALLOWED = ['auth_role', 'can_see_profile', 'in_group', 'is_staff', 'reopen_incident', 'safe_uuid', 'submit_request', 'decide_approval', 'set_task_status', 'cancel_request', 'begin_attachment', 'sla_valid_hours', 'sla_valid_tz', 'sla_valid_window', 'valid_transition']
+  const ALLOWED = ['auth_role', 'can_see_profile', 'in_group', 'is_staff', 'reopen_incident', 'safe_uuid', 'submit_request', 'decide_approval', 'set_task_status', 'cancel_request', 'begin_attachment', 'report_summary', 'assign_asset', 'return_asset', 'sla_valid_hours', 'sla_valid_tz', 'sla_valid_window', 'valid_transition']
   it('clients can execute only the whitelisted functions; anon none', async () => {
     const authd = (await admin(db, `select p.proname n from pg_proc p where p.pronamespace='public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute') order by 1`)).map((r) => r.n)
     expect(authd.filter((n) => !ALLOWED.includes(n))).toEqual([])

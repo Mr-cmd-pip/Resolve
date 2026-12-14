@@ -16,6 +16,8 @@ An IT service management app (incidents, assignment groups, SLA clocks, knowledg
 - **Workflow rules** (auto-routing), **credential rejection** (tickets can't store passwords or keys), audit log, per-user throttling.
 - **UI:** sortable/pageable incident table, saved views, Kanban board (drag with the mouse, keyboard, or a "Move to" list; invalid moves are not offered), accessible dialogs, light/dark theme, responsive.
 - **Service catalog (Phase 3A):** admins configure items and form fields (text, select, date, yes/no, required or not); requesters fill in the form; the database validates every answer, numbers the request (REQ…) and keeps a snapshot of what was asked. Requests that need approval wait for the managers of the item's group (or an administrator), never the requester; approved requests become a fulfilment task for the group, and the request closes when it is done. Requesters can cancel before fulfilment starts. Rejections carry a reason the requester can read.
+- **Assets (Phase 3F):** an inventory of computers, licences and network equipment. Administrators add and edit; staff assign and return; **nobody deletes** (retiring replaces it, and is final); requesters see only what they hold, as "My assets". An asset is held by at most one person, and who holds it changes only through assign and return, which keep the history. The serial field is a reference, **never a licence key**: the credential check catches `key: ...` forms but not a bare key. Not built: links between assets and incidents, relationships between assets, warranty alerts, import.
+- **Reports (Phase 3E), staff only:** created and resolved per day, median time to resolve, SLA compliance by clock and priority, open backlog by group and age, and satisfaction, for a chosen date range and time zone, with a data table under every chart and a CSV of the totals (never ticket text). The numbers come from one database function that runs **with the caller's own row-level security**, so an agent's report covers only the tickets they can see and an administrator's covers the organisation. Calendar hours, not business hours; a reopened ticket counts once per resolution for SLA.
 - **Attachments (Phase 3D), incidents only:** PNG, JPEG, PDF or plain text up to 10 MB, in a private bucket. Uploads go through a database function that picks the path and records the uploader; storage policies tie every object to its row, so an object is readable exactly when its row is. Files download through 60-second signed links and are never displayed inline. Everyone who can see the ticket, including the requester, can download its files (there are no internal attachments). **File contents are not scanned on the server**, the browser only checks small text files for credentials as a courtesy, and there is no delete.
 - **Notifications (Phase 3C), in-app only:** a bell with an unread count and a list that opens the ticket or request. People are told when a ticket is assigned to them, replied to, resolved or reopened, when an approval needs them or is decided, when a task lands on their group, and when an SLA is at risk or breached; never about their own actions, never from internal work notes, and the text carries only the number and the event. It refreshes every 30 seconds and on window focus (no realtime channel); there is no email or push.
 - **Knowledge base** with approval flow and suggestions while reporting an issue.
@@ -26,20 +28,20 @@ An IT service management app (incidents, assignment groups, SLA clocks, knowledg
 npm install
 npm run dev          # http://localhost:5173 : choose "Open the demo", no setup needed
 ```
-Live mode needs a Supabase project: copy `.env.example` to `.env.local`, apply `supabase/migrations/0001`–`0009`, `seed.sql` and optionally `seed-catalog.sql`, create users with `scripts/seed-users.ts` (details in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/DATABASE.md](docs/DATABASE.md)). Turn **off** public sign-ups in the Supabase dashboard.
+Live mode needs a Supabase project: copy `.env.example` to `.env.local`, apply `supabase/migrations/0001`–`0011`, `seed.sql` and optionally `seed-catalog.sql`, create users with `scripts/seed-users.ts` (details in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/DATABASE.md](docs/DATABASE.md)). Turn **off** public sign-ups in the Supabase dashboard.
 
 ## Verification (what was actually run)
 | | |
 |---|---|
-| `npm test` | **316** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
-| `npm run e2e` | 51 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
-| `npm run e2e:prod` | the same suite against the production build behind the Vercel headers/CSP (168 passed) |
+| `npm test` | **350** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
+| `npm run e2e` | 59 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
+| `npm run e2e:prod` | the same suite against the production build behind the Vercel headers/CSP (191 passed (scenario 25, a known flake, failed in the last run)) |
 | `scripts/live-smoke.ts` | 59 checks against a real Supabase dev project (all pass, including notifications and the real Storage server): all passed, including 10 parallel creates, the running SLA scheduler, 12 service-catalog checks and 12 approval/fulfilment checks (migrations through 0007 applied there), among them a concurrent approve/reject race |
 
 Limits: the database tests use PGlite with stubbed `auth`/`storage`, not Supabase itself; accessibility has had an automated scan but no screen-reader session; nothing has been deployed to Vercel yet. See [docs/TESTING.md](docs/TESTING.md).
 
 ## Not built
-Multi-step fulfilment, email/push delivery, notification preferences and retention, file-upload UI, reports beyond the dashboard, asset management (the schema exists, client writes to those tables are deliberately closed until they are rebuilt), calendar/SLA-target editing UI, a screen-reader pass, shadcn/ui. The phone layout scrolls the incident table sideways, so priority and status are off-screen without scrolling.
+Business-hours resolution reports, scheduled or emailed reports, first-response time beyond the response SLA, request reports, multi-step fulfilment, email/push delivery, notification preferences and retention, calendar/SLA-target editing UI, a screen-reader pass, shadcn/ui. The phone layout scrolls the incident table sideways, so priority and status are off-screen without scrolling.
 
 ## Documentation
 [Case study](docs/CASE_STUDY.md) · [ERD](docs/ERD.md) · [Architecture](docs/ARCHITECTURE.md) · [Database](docs/DATABASE.md) · [Security](docs/SECURITY.md) · [SLA](docs/SLA.md) · [Workflows](docs/WORKFLOWS.md) · [Testing](docs/TESTING.md) · [Deployment](docs/DEPLOYMENT.md) · [Changelog](CHANGELOG.md)

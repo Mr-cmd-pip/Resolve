@@ -4,12 +4,12 @@ import { ago, PriorityBadge } from './bits'
 import { Async } from './hooks'
 import { useRepo, type Filters } from '../data/repo'
 
-export function Dashboard({ open, drill }: { open: (id: string) => void; drill: (f: Filters) => void }) {
+export function Dashboard({ open, drill, reports, assets }: { open: (id: string) => void; drill: (f: Filters) => void; reports: () => void; assets: () => void }) {
   const repo = useRepo()
   const q = useQuery({ queryKey: ['dashboard'], queryFn: () => repo.dashboard(), refetchInterval: repo.mode === 'live' ? 30_000 : false })
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Service desk</h1>
+      <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">Service desk</h1><button className="btn-ghost ml-auto" onClick={assets}>Assets</button><button className="btn-ghost" onClick={reports}>Reports</button></div>
       <Async q={q} skeleton={6}>{(d) => {
         const a = d.active
         const tiles: [string, number | string, Filters | null, boolean?][] = [ // [label, value, queue filter it opens, needs attention when > 0]

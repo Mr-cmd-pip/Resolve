@@ -1,10 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { SlaState } from '../domain/sla'
+import { rangeError, type Report } from '../domain/reports'
+import { validateAsset } from '../domain/assets'
 import { MSG, textLooksSecret, validateFile } from '../domain/attachments'
 import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
 import type { Priority, Status } from '../domain/types'
 import type { FieldDef } from '../domain/catalog'
-import { isStaffRole, SORT_IDS, type ApprovalRow, type AttachmentRow, type ArticleRow, type CatalogItem, type NotificationRow, type RequestRow, type TaskRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
+import { isStaffRole, SORT_IDS, type ApprovalRow, type AssetRow, type AttachmentRow, type ArticleRow, type CatalogItem, type NotificationRow, type RequestRow, type TaskRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Embedded selects are not expressible with the generated types (no relationship metadata), so rows are typed locally.
@@ -161,6 +163,30 @@ export function liveRepo(sb0: SupabaseClient<any>, me: Me): Repo {
         recent: hist.map((x) => ({ incidentId: x.incident_id, at: x.at, text: `${one<any>(x.incidents)?.number ?? ''} ${x.from_status ? `${x.from_status} → ${x.to_status}` : 'created'} · ${x.actor_id ? nm.get(x.actor_id) ?? 'Someone' : 'System'}` })),
         workload: [...load].map(([name, open]) => ({ name, open })),
       }
+    },
+    async assets() {
+      const d = ok(await sb.from('assets').select('id, kind, name, serial, status, warranty_until, asset_assignments(user_id, to_at)').eq('org_id', me.orgId).order('name').limit(500)) as any[]
+      const holders = d.map((a) => ((a.asset_assignments ?? []) as any[]).find((x) => !x.to_at)?.user_id ?? null)
+      const nm = await names(holders)
+      return d.map((a, k): AssetRow => ({ id: a.id, kind: a.kind, name: a.name, serial: a.serial ?? '', status: a.status, warrantyUntil: a.warranty_until, holderId: holders[k], holderName: holders[k] ? nm.get(holders[k]) ?? '—' : null }))
+    },
+    async saveAsset(id, f) {
+      const bad = validateAsset(f); if (bad) throw new Error(bad)
+      const row = { kind: f.kind, name: f.name.trim(), serial: f.serial.trim() || null, warranty_until: f.warrantyUntil || null }
+      const r = id ? await sb.from('assets').update({ ...row, status: f.status }).eq('id', id).select('id') : await sb.from('assets').insert({ ...row, org_id: me.orgId, status: f.status }).select('id')
+      if (r.error) fail(r.error); if (!(r.data ?? []).length) throw new Error('Only administrators can change assets.')
+    },
+    async assignAsset(id, userId) { const r = await sb.rpc('assign_asset', { p_asset: id, p_user: userId }); if (r.error) fail(r.error) },
+    async returnAsset(id, to) { const r = await sb.rpc('return_asset', { p_asset: id, p_status: to }); if (r.error) fail(r.error) },
+    async people() {
+      const d = ok(await sb.from('memberships').select('user_id').eq('org_id', me.orgId).limit(500)) as any[]
+      const nm = await names(d.map((x) => x.user_id))
+      return d.map((x) => ({ id: x.user_id as string, name: nm.get(x.user_id) ?? '—' })).sort((a, b) => a.name.localeCompare(b.name))
+    },
+    async report(from, to, tz) {
+      const bad = rangeError(from, to, tz); if (bad) throw new Error(bad)
+      const r = await sb.rpc('report_summary', { p_org: me.orgId, p_from: from, p_to: to, p_tz: tz }); if (r.error) fail(r.error)
+      return r.data as unknown as Report
     },
     async articles() {
       const a = ok(await sb.from('knowledge_articles').select('id, title, body_html, category, status').eq('org_id', me.orgId).order('title').limit(200)) as any[]

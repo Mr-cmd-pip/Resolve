@@ -33,6 +33,8 @@ for (const scheme of ['light', 'dark'] as const) {
     test('staff screens', async ({ page }) => {
       await signInDemo(page, 'Alex Admin'); await scan(page, 'dashboard')
       await page.getByRole('button', { name: /^Notifications/ }).click(); await scan(page, 'notifications')
+      await nav(page, 'Dashboard').click(); await page.getByRole('button', { name: 'Reports', exact: true }).click(); await expect(page.getByRole('region', { name: 'Open backlog' })).toBeVisible(); await scan(page, 'reports')
+      await nav(page, 'Dashboard').click(); await page.getByRole('button', { name: 'Assets', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Assets', exact: true })).toBeVisible(); await scan(page, 'assets')
       await nav(page, 'Catalog').click(); await page.getByRole('button', { name: /Manage catalog/ }).click(); await scan(page, 'manage catalog')
       await page.getByRole('button', { name: /Edit.*New laptop/ }).click(); await scan(page, 'item editor dialog'); await page.keyboard.press('Escape')
       await nav(page, 'Requests').click(); await page.getByRole('button', { name: 'Approvals' }).click(); await scan(page, 'approvals'); await page.getByRole('button', { name: 'Tasks', exact: true }).click(); await scan(page, 'tasks')

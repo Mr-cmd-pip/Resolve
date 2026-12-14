@@ -1,5 +1,5 @@
 /**
- * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0005 applied; catalog checks need 0006 + seed-catalog.sql; approval checks need 0007; notification checks need 0008; attachment checks need 0009, users + seed.sql loaded).
+ * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0005 applied; catalog checks need 0006 + seed-catalog.sql; approval checks need 0007; notification checks need 0008; attachment checks need 0009; report checks need 0010; asset checks need 0011, users + seed.sql loaded).
  *   DEMO_PASSWORD='...' npx tsx --env-file=.env.local scripts/live-smoke.ts
  * Creates tickets and requests prefixed "SMOKE". Safe on a dev project only.
  */
@@ -24,7 +24,10 @@ async function as(name: keyof typeof USERS) {
 }
 
 const emma = await as('emma'), ben = await as('ben'), zed = await as('zed'), kim = await as('kim')
-const id = await emma.createIncident({ short: 'SMOKE vpn down', description: 'cannot connect', category: 'Network', impact: 1, urgency: 1 })
+const id = await emma.createIncident({ short: 'SMOKE vpn down', description: 'cannot connect', category: 'Network', impact: 1, urgency: 1 }).catch((e: Error) => {
+  if (/rate limit/.test(e.message)) { console.error('Rate limit: this script creates about 15 tickets as emma and the database allows 30 per hour. Wait an hour since your last run; this is the throttle working, not a failure.'); process.exit(2) }
+  throw e
+})
 let d = (await emma.getIncident(id))!
 check('create + server priority P1', d.incident.priority === 'P1')
 check('workflow routed to a group and assigned', d.incident.status === 'assigned' && !!d.incident.groupId, d.incident.status)
@@ -168,6 +171,48 @@ else {
     })
     await safe('clients cannot write attachment rows directly', async () => { const r = await emma.sb.from('incident_attachments').insert({ incident_id: id, org_id: emma.me.orgId, storage_path: `${emma.me.orgId}/${id}/x`, file_name: 'x', mime_type: 'image/png', size_bytes: 1, uploaded_by: emma.me.id }); return [!!r.error, r.error?.code ?? ''] })
     await safe('the database refuses a disallowed type before any upload', async () => (await emma.sb.rpc('begin_attachment', { p_incident: id, p_file_name: 'a.html', p_mime: 'text/html', p_size: 5 })).error?.code === '22023')
+  }
+}
+// ---- Phase 3E reports (needs migration 0010). READ-ONLY: creates no tickets, so it cannot trip the incident throttle. ----
+{
+  const gwenR = await as('gwen'), from = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10), to = new Date().toISOString().slice(0, 10)
+  const probe = await gwenR.sb.rpc('report_summary', { p_org: gwenR.me.orgId, p_from: from, p_to: to, p_tz: 'UTC' })
+  if (probe.error && /report_summary/.test(probe.error.message) && probe.error.code !== '42501') console.log('SKIP  report checks: apply supabase/apply-0010.sql first', probe.error.code)
+  else {
+    const safe = async (name: string, fn: () => Promise<boolean | [boolean, string]>) => { try { const r = await fn(); const [ok, x] = Array.isArray(r) ? r : [r, '']; check(name, ok, x) } catch (e) { check(name, false, `threw: ${(e as Error).message}`) } }
+    const r = await gwenR.report(from, to, 'UTC')
+    const count = async (table: string, col: string, extra = '') => { const q = gwenR.sb.from(table).select('id', { count: 'exact', head: true }).eq('org_id', gwenR.me.orgId).gte(col, `${from}T00:00:00Z`).lt(col, `${new Date(Date.parse(to) + 86400000).toISOString().slice(0, 10)}T00:00:00Z`); return (await q).count ?? -1 }
+    await safe('report created total equals a direct count under the same visibility', async () => { const n = await count('incidents', 'created_at'); const t = r.volume.reduce((s, v) => s + v.created, 0); return [n === t, `report ${t} direct ${n}`] })
+    await safe('report resolved total equals a direct count', async () => { const n = await count('incidents', 'resolved_at'); const t = r.volume.reduce((s, v) => s + v.resolved, 0); return [n === t, `report ${t} direct ${n}`] })
+    await safe('report open backlog equals a direct count of open tickets', async () => { const n = (await gwenR.sb.from('incidents').select('id', { count: 'exact', head: true }).eq('org_id', gwenR.me.orgId).in('status', ['new', 'assigned', 'in_progress', 'on_hold'])).count ?? -1; const t = r.backlog.reduce((s, b) => s + b.open, 0); return [n === t, `report ${t} direct ${n}`] })
+    await safe('an agent\'s report is no larger than the administrator\'s (it covers fewer tickets)', async () => { const a = await (await as('ana')).report(from, to, 'UTC'), sum = (x: typeof r) => x.volume.reduce((s, v) => s + v.created, 0); return [sum(a) <= sum(await (await as('alex')).report(from, to, 'UTC')), ''] })
+    await safe('a requester cannot run a report (42501)', async () => { const e = await (await as('emma')).sb.rpc('report_summary', { p_org: gwenR.me.orgId, p_from: from, p_to: to, p_tz: 'UTC' }); return [e.error?.code === '42501', e.error?.code ?? 'no error'] })
+    await safe('another organisation cannot run a report on this one (42501)', async () => { const e = await zed.sb.rpc('report_summary', { p_org: gwenR.me.orgId, p_from: from, p_to: to, p_tz: 'UTC' }); return [e.error?.code === '42501', e.error?.code ?? 'no error'] })
+    await safe('a range over 366 days and an unknown zone are refused (22023)', async () => { const a = await gwenR.sb.rpc('report_summary', { p_org: gwenR.me.orgId, p_from: '2024-01-01', p_to: to, p_tz: 'UTC' }), b = await gwenR.sb.rpc('report_summary', { p_org: gwenR.me.orgId, p_from: from, p_to: to, p_tz: 'Mars/Phobos' }); return [a.error?.code === '22023' && b.error?.code === '22023', `${a.error?.code} ${b.error?.code}`] })
+  }
+}
+// ---- Phase 3F assets (needs migration 0011). Creates no tickets; the SMOKE asset is retired at the end (nobody can delete assets). ----
+{
+  const alexA = await as('alex'), anaA = await as('ana'), emmaA = await as('emma'), rajA = await as('raj'), zedA = await as('zed')
+  const probe = await anaA.sb.rpc('assign_asset', { p_asset: '00000000-0000-0000-0000-00000000dead', p_user: emmaA.me.id })
+  if (probe.error && /assign_asset/.test(probe.error.message) && probe.error.code !== 'P0002') console.log('SKIP  asset checks: apply supabase/apply-0011.sql first', probe.error.code)
+  else {
+    const safe = async (name: string, fn: () => Promise<boolean | [boolean, string]>) => { try { const r = await fn(); const [ok, x] = Array.isArray(r) ? r : [r, '']; check(name, ok, x) } catch (e) { check(name, false, `threw: ${(e as Error).message}`) } }
+    const serial = `SMOKE-${Date.now()}`, form = { kind: 'computer' as const, name: `SMOKE laptop ${serial}`, serial, status: 'in_stock' as const, warrantyUntil: null }
+    let id = ''
+    await safe('an administrator creates an asset', async () => { await alexA.saveAsset(null, form); id = (await alexA.assets()).find((a) => a.serial === serial)?.id ?? ''; return !!id })
+    if (id) {
+      await safe('an agent cannot create or edit assets', async () => { const c = await rejects(anaA.saveAsset(null, { ...form, serial: serial + 'x' })), e = await rejects(anaA.saveAsset(id, { ...form, name: 'hijacked' })); return [!!c && !!e, `${c} | ${e}`] })
+      await safe('nobody can delete an asset (not even an administrator)', async () => { const d = await alexA.sb.from('assets').delete().eq('id', id).select('id'); return [!!d.error || (d.data ?? []).length === 0, d.error?.code ?? 'no rows'] })
+      await safe('a credential in a serial is refused by the database', async () => { const e = await rejects(alexA.saveAsset(id, { ...form, serial: 'password: hunter2' })); return [/passwords/i.test(e ?? ''), e ?? 'no error'] })
+      await safe('an agent assigns it to a requester; it is now in use, and the holder can see it', async () => { await anaA.assignAsset(id, emmaA.me.id); const mine = (await emmaA.assets()).find((a) => a.id === id); return [mine?.status === 'in_use', mine?.status ?? 'not visible'] })
+      await safe('another requester cannot see it', async () => !(await rajA.assets()).some((a) => a.id === id))
+      await safe('a second assignment is refused', async () => /stock/i.test((await rejects(anaA.assignAsset(id, rajA.me.id))) ?? ''))
+      await safe('another organisation cannot see, assign or return it (queried by id, with no organisation filter)', async () => { const a = await rejects(zedA.assignAsset(id, zedA.me.id)), b = await rejects(zedA.returnAsset(id, 'in_stock')), seen = (await zedA.sb.from('assets').select('id').eq('id', id)).data ?? []; return [!!a && !!b && seen.length === 0, `${a} | ${b} | sees ${seen.length}`] })
+      await safe('the status cannot be edited around assign and return', async () => { const e = await rejects(alexA.saveAsset(id, { ...form, status: 'retired' })); return [!!e, e ?? 'no error'] })
+      await safe('returning removes the holder\'s access and keeps the history', async () => { await anaA.returnAsset(id, 'in_stock'); const hist = await alexA.sb.from('asset_assignments').select('id').eq('asset_id', id); return [!(await emmaA.assets()).some((a) => a.id === id) && (hist.data ?? []).length === 1, `${(hist.data ?? []).length} assignment(s)`] })
+      await safe('an administrator retires the SMOKE asset (final)', async () => { await alexA.saveAsset(id, { ...form, status: 'retired' }); const e = await rejects(alexA.saveAsset(id, { ...form, status: 'in_stock' })); return [!!e, e ?? 'no error'] })
+    }
   }
 }
 console.log(failed ? `\n${failed} FAILED` : '\nAll live checks passed'); process.exit(failed ? 1 : 0)
