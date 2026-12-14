@@ -88,6 +88,34 @@ Open the URL, then:
 
 Against the deployed URL you can run the same checks as the repo does locally: set `baseURL` in `playwright.config.ts` or run `E2E_LIVE=1 DEMO_PASSWORD=… npx playwright test e2e/live.spec.ts` after pointing the config at it.
 
+## 4b. Option B step by step: a live, private instance on a fresh Supabase project
+
+Use a **new** Supabase project, not the dev one (it holds `SMOKE` tickets and shared-password demo users). You do the dashboard parts; everything else is in this repo.
+
+1. **Create the project:** supabase.com → New project. Pick a region near your users and a long database password (store it in a password manager; the app never needs it).
+2. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up" *before* anything else.
+3. **Database → Extensions:** enable `pg_cron` (the SLA clocks tick every minute through it).
+4. **Create the schema.** In the SQL editor, run these three files **in order, each pasted as its own query** on the empty project (`pbcopy < supabase/setup-1-schema.sql`, paste, run; then part 2, then part 3). They are generated from the migrations and a test keeps them identical. Each should end "Success. No rows returned"; if one fails, stop and send me the error rather than re-running (a half-applied part can't be re-run cleanly).
+5. **Create your own user:** Authentication → Users → Add user → *Create new user* with your real email and a strong password (tick auto-confirm). Don't use the demo users or the demo password.
+6. **Create your organisation:** open `supabase/bootstrap-org.sql`, change the three marked values (organisation name, your email, time zone), and run it. It creates the organisation, makes you the administrator, and adds the priority matrix, a Monday–Friday 09:00–17:00 calendar in your zone, the SLA targets, and one group called Service Desk. No fictional people, tickets or catalog items; the script refuses to run twice.
+7. **Choose where the live instance lives, then add the app's settings there** (Project → Settings → Environment Variables): `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Supabase → Project Settings → API; the *publishable* key, never the secret one), for **Production only** so previews stay in demo mode.
+   - **Same project as the portfolio link:** the public URL then shows a real sign-in form for your project above the "Open the demo" button (the demo keeps working, still with no server). Simple, but your private instance is on your public link.
+   - **A second Vercel project** (e.g. `resolve-live`, same GitHub repo, variables set only there): the portfolio project keeps no variables and stays demo-only. Use *that* project's URL in step 9.
+   Both work with every other step unchanged.
+8. **Redeploy** (Deployments → ⋯ → Redeploy; the variables are read at build time).
+9. **Authentication → URL Configuration:** Site URL = the URL of whichever Vercel project got the variables in step 7; Redirect URLs = that URL plus `/**`, and `http://localhost:5173/**`.
+10. **Verify by hand** (`scripts/live-smoke.ts` can't run here: it signs in as the seeded demo users, which you must not create on this project). First, in the SQL editor, `select jobname, schedule, active from cron.job;` must list `resolve-sla-tick` (if it is empty, `pg_cron` was not enabled before part 1; enable it under Database → Extensions, then run `create extension if not exists pg_cron; select cron.schedule('resolve-sla-tick', '* * * * *', 'select public.sla_tick()');`, which is exactly what the end of migration 0004 does). Then, with the Option B items in section 4: sign in, create a ticket, attach a PNG and download it again with the console open (the first time uploads meet the production CSP), open Reports and Assets, and use "Forgot password" (Supabase's built-in email sender is rate-limited to a few messages an hour; add your own SMTP under Authentication → Emails if you need more).
+11. **Add people and groups** (the app can edit catalog items, but has no screen for people or groups). Create each person under Authentication → Users, then in the SQL editor, **in this order** (a group row is refused for someone with no membership):
+    ```sql
+    insert into memberships (org_id, user_id, role)
+    select o.id, u.id, 'agent' from organizations o, auth.users u where o.name = 'YOUR ORG' and u.email = 'person@example.com';  -- role: requester | agent | group_manager | admin | knowledge_manager
+    insert into assignment_groups (org_id, name) select id, 'Network' from organizations where name = 'YOUR ORG';  -- once per new group
+    insert into group_members (group_id, user_id)
+    select g.id, u.id from assignment_groups g, auth.users u where g.name = 'Service Desk' and u.email = 'person@example.com';
+    ```
+
+Not covered: backups beyond what your Supabase plan includes, a custom domain, monitoring, and the missing user-management screen (a real gap for anyone but you).
+
 ## 5. Environments
 
 - **Separate Supabase projects** for development and production. Preview deployments use whatever the Preview variables point at: point them at the *dev* project, never production data.

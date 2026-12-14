@@ -49,7 +49,7 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 | | |
 |---|---|
 | Schema | 37 tables, 56 foreign keys, 60 RLS policies, 43 triggers; 11 migrations |
-| Tests | **350** unit and database tests: 105 unit (domain, SLA time zones, board rules, catalog validation, request lifecycle, demo store) and 245 database (assets 13, reports 12, attachments 14, notifications 19, fulfilment 30, catalog 49, security 40, SLA 34, hardening 22, isolation 7, throttling 5) |
+| Tests | **355** unit and database tests: 105 unit (domain, SLA time zones, board rules, catalog validation, request lifecycle, demo store) and 250 database (bootstrap 5, assets 13, reports 12, attachments 14, notifications 19, fulfilment 30, catalog 49, security 40, SLA 34, hardening 22, isolation 7, throttling 5) |
 | Browser | 59 scenarios (20 from the brief, 11 UX, 6 catalog, 6 approvals, 5 notifications, 3 attachments, 4 reports, 4 assets) on Chromium, Firefox and WebKit, plus an axe-core scan of every main screen in two themes: **191 passed, 1 failed (the known flaky scenario 25)** against the production build with the Vercel headers and CSP; 9 live specs against a real project passed earlier (before the catalog) |
 | Live | 39 smoke checks against a Supabase dev project, all passed (15 incident and SLA checks, 12 service-catalog checks, 12 approval and fulfilment checks), including 10 concurrent creates with unique numbers and a verified running SLA scheduler |
 | Code | roughly 2,000 lines of TypeScript in `src/` (including unit tests), 730 lines of database tests, 530 lines of browser tests |
@@ -74,7 +74,7 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 ## 8. Reproduce the evidence
 
 ```bash
-npm test                 # 350 tests
+npm test                 # 355 tests
 npm run e2e              # browser scenarios, 3 browsers
 npm run e2e:prod         # same suite against the production build + headers
 npm run erd              # regenerates docs/ERD.md from the migrations
