@@ -1,0 +1,59 @@
+import { createContext, useContext } from 'react'
+import type { Level, Priority, Role, Status } from '../domain/types'
+import type { SlaState } from '../domain/sla'
+
+export type Me = { id: string; name: string; email: string; role: Role; orgId: string; groupIds: string[] }
+export const isStaffRole = (r: Role) => r === 'agent' || r === 'group_manager' || r === 'admin'
+export type Filters = { text?: string; status?: Status; priority?: Priority; group?: string; unassigned?: boolean; mine?: boolean }
+export type Page<T> = { rows: T[]; total: number }
+export type IncidentRow = {
+  id: string; number: string; short: string; description: string; category: string; impact: Level; urgency: Level; priority: Priority
+  status: Status; groupId: string | null; assigneeId: string | null; callerId: string; version: number; createdAt: string; resolvedAt?: string
+  holdReason?: string; resolutionCode?: string; resolutionNotes?: string; overrideReason?: string; rating?: number
+  callerName: string; assigneeName: string; groupName: string; resp?: SlaState; res?: SlaState
+  /** live only: when the server last recalculated this ticket's SLA clocks */ slaAsOf?: string
+}
+export type TimelineItem = { at: string; text: string; internal: boolean }
+export type IncidentDetail = { incident: IncidentRow; timeline: TimelineItem[]; members: { id: string; name: string }[]; audit: { at: string; text: string }[] }
+export type Change = { to?: Status; groupId?: string | null; assignee?: string | null; holdReason?: string; resolutionCode?: string; resolutionNotes?: string; cancelReason?: string; expectedVersion: number }
+export type NewIncidentInput = { short: string; description: string; category: string; impact: Level; urgency: Level }
+export type ArticleRow = { id: string; title: string; body: string; category: string; status: 'draft' | 'review' | 'published' | 'retired'; helpful: number | null }
+export const SORT_IDS = ['number', 'priority', 'status', 'createdAt'] as const
+export type SortId = (typeof SORT_IDS)[number]
+export type Sort = { id: SortId; desc: boolean }
+export const PAGE_SIZES = [25, 50, 100] as const
+/** Per-user table layout; stored with saved views and remembered per user. */
+export type TableConfig = { hidden: string[]; sort?: Sort; pageSize?: number }
+export type SavedView = { name: string; filters: Filters; table?: TableConfig }
+export type Dashboard = {
+  active: IncidentRow[]; avgResolutionHours: number | null; breached: IncidentRow[]; truncated: boolean
+  recent: { at: string; text: string; incidentId: string }[]; workload: { name: string; open: number }[]
+}
+
+export interface Repo {
+  readonly mode: 'demo' | 'live'
+  readonly me: Me
+  now(): Date
+  groups(): Promise<{ id: string; name: string }[]>
+  listIncidents(f: Filters, page: number, pageSize: number, sort?: Sort): Promise<Page<IncidentRow>>
+  search(text: string): Promise<{ id: string; number: string; short: string }[]>
+  getIncident(id: string): Promise<IncidentDetail | null>
+  createIncident(v: NewIncidentInput): Promise<string>
+  updateIncident(id: string, c: Change): Promise<void>
+  setPriority(id: string, p: Priority, reason: string): Promise<void>
+  addComment(id: string, body: string, internal: boolean): Promise<void>
+  reopen(id: string): Promise<void>
+  rate(id: string, rating: number): Promise<void>
+  dashboard(): Promise<Dashboard>
+  articles(): Promise<ArticleRow[]>
+  articleHelpful(id: string): Promise<void>
+  setArticleStatus(id: string, s: ArticleRow['status']): Promise<void>
+  views(): Promise<SavedView[]>
+  saveView(name: string, filters: Filters, table?: TableConfig): Promise<void>
+  /** Demo only: moving the clock never exists for live data. */
+  advanceClock?(hours: number): void
+}
+
+const Ctx = createContext<Repo | null>(null)
+export const RepoProvider = Ctx.Provider
+export const useRepo = () => { const r = useContext(Ctx); if (!r) throw new Error('RepoProvider missing'); return r }

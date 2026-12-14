@@ -1,0 +1,108 @@
+# Deployment (Vercel + Supabase)
+
+Resolve is a static single-page app (Vite build in `dist/`) that talks to Supabase from the browser. There is **no server code to deploy**: the "backend" is your Supabase project (Postgres, Auth, Storage), protected by row-level security.
+
+## Status: what is and is not verified
+
+| | |
+|---|---|
+| Verified here | Production build; `vercel.json` headers and SPA rewrite served by `scripts/serve-dist.mjs`; the full browser suite (108 tests, 3 browsers) and the live specs against that build under the CSP; no secret key or JWT in the bundle |
+| **Not done** | An actual deployment. It needs your Vercel account (and a GitHub remote for the dashboard route). Nothing below has been run on Vercel itself. |
+
+## 1. Prepare Supabase
+
+1. Apply migrations `0001`–`0005` and the seed as described in the README (already done for the dev project).
+2. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up" unless you want open registration.
+3. **Authentication → URL Configuration** (after you know the Vercel URL):
+   - *Site URL*: `https://YOUR-PROJECT.vercel.app` (or your custom domain)
+   - *Redirect URLs*: add `https://YOUR-PROJECT.vercel.app/**`, `http://localhost:5173/**`, and for preview deployments `https://YOUR-PROJECT-*.vercel.app/**`.
+   Password-reset emails link back to the page's own origin; an address that is not listed here is rejected, which looks like a "reset link goes to localhost" bug.
+4. **Database → Extensions:** `pg_cron` enabled (SLA breach detection depends on it; see `docs/SLA.md`).
+5. **Production data:** do not run `seed.sql` or `seed-users.ts` on a production project. They create fictional organisations and users that share a password.
+
+## 2. Put the code on GitHub
+
+The folder is already a Git repository (branch `main`). The later work (security migrations, tests, UI, deployment files) is **not committed yet**. `.env*` is ignored except `.env.example`, and no env file or key is tracked.
+
+```bash
+git status                      # review; .env.local must NOT be listed
+git add -A && git commit -m "Phases 2A-2I"
+git remote add origin git@github.com:YOU/resolve.git && git push -u origin main
+```
+
+## 3. Create the Vercel project
+
+**Dashboard (simplest):** Add New → Project → import the repository. Vercel detects Vite; `vercel.json` already sets install (`npm ci`), build (`npm run build`), output (`dist`).
+
+Add these **Environment Variables** (Settings → Environment Variables), for Production and Preview:
+
+| Name | Value | Notes |
+|---|---|---|
+| `VITE_SUPABASE_URL` | `https://<ref>.supabase.co` | public |
+| `VITE_SUPABASE_ANON_KEY` | your `sb_publishable_…` key | public by design; RLS protects the data |
+| `VITE_SITE_URL` | optional | only for a custom domain or if the Open Graph image URL must be absolute on previews |
+
+**Never** add the service-role / secret key to Vercel for this app: anything prefixed `VITE_` is shipped to every browser, and the app needs no server secret. (`.env.example` lists it only as a local-script variable.)
+
+Then Deploy. **CLI alternative:**
+
+```bash
+npm i -g vercel && vercel login && vercel link
+vercel env add VITE_SUPABASE_URL production      # repeat for preview, and for VITE_SUPABASE_ANON_KEY
+vercel --prod
+```
+
+Variables are baked in at **build** time: after changing one, redeploy.
+
+## 4. Verify the deployment
+
+Open the URL, then:
+
+- [ ] The sign-in page shows (not the "Live sign-in is not configured" notice).
+- [ ] Sign in; a wrong password gives "Invalid email or password".
+- [ ] Refresh on a deep path such as `/anything`: the app loads (SPA rewrite).
+- [ ] Browser console: no Content-Security-Policy errors.
+- [ ] "Forgot password" email arrives and its link opens the deployed site, not localhost.
+- [ ] Response headers (DevTools → Network → document) include `Content-Security-Policy`, `Strict-Transport-Security`, `X-Frame-Options`.
+- [ ] Share the URL in a chat/social card preview: title, description and image appear (some scrapers cache for days).
+
+Against the deployed URL you can run the same checks as the repo does locally: set `baseURL` in `playwright.config.ts` or run `E2E_LIVE=1 DEMO_PASSWORD=… npx playwright test e2e/live.spec.ts` after pointing the config at it.
+
+## 5. Environments
+
+- **Separate Supabase projects** for development and production. Preview deployments use whatever the Preview variables point at: point them at the *dev* project, never production data.
+- Demo mode needs no backend and works with no variables (the sign-in page then says live sign-in is not configured, and offers the demo).
+- Migrations are applied by hand (SQL editor, files in `supabase/`) or with the Supabase CLI against the right project. There is no automatic migration on deploy: a deploy never changes your database.
+
+## 6. Security headers (`vercel.json`)
+
+| Header | Why |
+|---|---|
+| `Content-Security-Policy` | `script-src 'self'` (no inline or third-party script), `style-src 'self'` (no inline styles), `connect-src` limited to the site and `*.supabase.co`/`wss:`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri`/`form-action` `'self'` |
+| `Strict-Transport-Security` | HTTPS only (2 years, subdomains; no `preload` so you can undo it) |
+| `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` | standard hardening; camera/mic/geolocation off |
+| `Cache-Control` on `/assets/*` | hashed files, cached for a year (`immutable`); the HTML is revalidated |
+
+If you add a custom Supabase domain, a font or analytics, extend the matching CSP directive (`connect-src`, `font-src`, …) or the browser will block it; the console names the blocked URL. The app currently needs no inline styles or scripts, which `npm run e2e:prod` asserts.
+
+## 7. Local production check
+
+```bash
+npm run build && PORT=4173 node scripts/serve-dist.mjs   # http://localhost:4173, with the same headers and rewrite
+npm run e2e:prod                                           # full browser suite against that build
+```
+
+`vite preview` does **not** apply `vercel.json`, which is why the repo has its own small server.
+
+## 8. Rollback and troubleshooting
+
+- **Rollback:** Vercel → Deployments → pick a previous one → Promote to Production. The database is not affected.
+- **Blank page / "not configured":** variables missing or set after the build; set them and redeploy.
+- **Login works locally, not deployed:** the deployed URL is missing from Supabase Redirect URLs, or the Preview variables point at a different project.
+- **CSP errors:** see section 6.
+- **Free-tier Supabase projects pause after inactivity:** the app then shows "Could not load" errors until you resume the project in the dashboard.
+- **SLA figures marked stale:** the pg_cron job is not running (`select * from cron.job;`).
+
+## Known limits
+
+No custom domain, analytics, error reporting service or uptime monitoring is configured. `VITE_SITE_URL` is needed for an absolute Open Graph image on non-production URLs. The CSP is enforced, not report-only; if a future dependency needs a relaxation, change it deliberately.

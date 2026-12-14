@@ -1,0 +1,38 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { INC, nav, openDemo, openTicket, signInDemo } from './helpers'
+
+// Automated WCAG 2.1 A/AA scan (axe-core). Automated tools catch roughly a third of accessibility problems:
+// this is a floor, not proof of accessibility; keyboard and screen-reader behaviour are checked by hand/other specs.
+const scan = async (page: Page, where: string) => {
+  await page.waitForTimeout(250)
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect.soft(r.violations.map((v) => `${where}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(' ')}`), where).toEqual([])
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`axe, ${scheme} theme`, () => {
+    test.use({ colorScheme: scheme })
+    test.skip(({ browserName }) => browserName !== 'chromium', 'axe runs once, on Chromium')
+
+    test('sign-in and demo picker', async ({ page }) => {
+      await page.goto('/'); await scan(page, 'sign-in')
+      await openDemo(page); await scan(page, 'demo picker')
+    })
+    test('requester screens', async ({ page }) => {
+      await signInDemo(page, 'Emma Larsen'); await scan(page, 'my tickets')
+      await nav(page, 'Report issue').click(); await scan(page, 'report issue')
+      await nav(page, 'Knowledge').click(); await scan(page, 'knowledge')
+      await nav(page, 'My tickets').click(); await openTicket(page, INC(1)); await scan(page, 'requester ticket detail')
+    })
+    test('staff screens', async ({ page }) => {
+      await signInDemo(page, 'Alex Admin'); await scan(page, 'dashboard')
+      await nav(page, 'Incidents').click(); await scan(page, 'incident table')
+      await page.getByRole('button', { name: 'Board', exact: true }).click(); await scan(page, 'board')
+      await page.getByLabel(`Move ${INC(5)} to`).selectOption('assigned'); await scan(page, 'board dialog')
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Table', exact: true }).click(); await openTicket(page, INC(5)); await scan(page, 'staff ticket detail')
+      await page.getByLabel(/Priority/).selectOption('P5'); await scan(page, 'priority dialog')
+    })
+  })
+}

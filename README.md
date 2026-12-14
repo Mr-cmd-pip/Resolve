@@ -6,9 +6,13 @@ Fictional org "Acme Corp" with 8 demo accounts (pick one on the login screen; th
 ```
 npm install
 npm run dev      # http://localhost:5173
-npm test         # 56 tests (23 unit + 33 database)
+npm run e2e      # 20 browser scenarios x 3 browsers (demo mode)
+npm test         # 162 unit + database tests (unit + database + SQL/TS SLA parity)
 npm run build
 ```
+
+## Sign-in
+Live accounts use Supabase Auth (`.env.local`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). Users are provisioned by an admin (see `scripts/seed-users.ts`); there is no self-signup UI. **Turn off public sign-ups** in the dashboard (Auth → Sign In / Providers → Email). After sign-in, live accounts currently reach an account page only; incident data is wired in Phase 2C. The login page also offers a clearly labelled, isolated **demo mode** (local data, no database access).
 
 ## What is real and what is not
 - **Domain logic** (`src/domain`): priority matrix + audited override, lifecycle validation, SLA engine, workflow engine. Tested.
@@ -44,3 +48,6 @@ erDiagram
 ```
 
 See `docs/SLA.md` and `docs/WORKFLOWS.md`. Deploy: static Vite build (`npm run build`, output `dist/`) on Vercel; add Supabase env vars once the data layer is switched over.
+
+Security model, review findings and known limits: [docs/SECURITY.md](docs/SECURITY.md).
+Deploying to Vercel: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

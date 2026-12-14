@@ -1,40 +1,52 @@
+import { DateTime, IANAZone } from 'luxon'
+
 /**
  * Business-time SLA engine. Pure functions, no clock access: callers pass `now`.
- * shortcut: calendars use a fixed UTC offset (no DST); upgrade by resolving offset per-instant via Intl.
+ * Calendars use IANA time zones (DST-aware). The server-side SQL implementation (migration 0004)
+ * is authoritative for persisted tickets; this one drives the demo and the UI, and a parity test keeps them aligned.
+ * Known edge: a window boundary that falls inside the repeated hour of a fall-back transition can differ by 1h
+ * between this engine (Luxon picks the first occurrence) and PostgreSQL (picks the second).
  */
+export type Window = [startMinute: number, endMinute: number] // minutes after local midnight, end exclusive, 1440 = next midnight
 export type Calendar = {
-  utcOffsetMinutes: number
-  /** index 0=Sun..6=Sat → [startMinute, endMinute) of local day, or null if closed */
-  hours: Record<number, [number, number] | null>
-  /** local dates 'YYYY-MM-DD' */
-  holidays: string[]
+  timeZone: string
+  /** index 0=Sun..6=Sat → working window, or null if closed */
+  hours: Record<number, Window | null>
+  /** local dates 'YYYY-MM-DD' → replacement window, or null for a closed day (holiday). Wins over `hours`. */
+  exceptions: Record<string, Window | null>
 }
 
 const MIN = 60_000
-const DAY = 1440
 
-/** Mon–Fri 09:00–17:00 */
-export const weekdayCalendar = (utcOffsetMinutes = 0, holidays: string[] = []): Calendar => ({
-  utcOffsetMinutes, holidays,
-  hours: { 0: null, 1: [540, 1020], 2: [540, 1020], 3: [540, 1020], 4: [540, 1020], 5: [540, 1020], 6: null },
-})
-
-const localMs = (c: Calendar, t: number) => t + c.utcOffsetMinutes * MIN
-const dayWindow = (c: Calendar, dayStartLocalMs: number): [number, number] | null => {
-  const d = new Date(dayStartLocalMs)
-  if (c.holidays.includes(d.toISOString().slice(0, 10))) return null
-  const h = c.hours[d.getUTCDay()]
-  return h ? [dayStartLocalMs + h[0] * MIN, dayStartLocalMs + h[1] * MIN] : null
+/** Mon–Fri 09:00–17:00 local time. */
+export const weekdayCalendar = (timeZone = 'UTC', holidays: string[] = [], exceptions: Record<string, Window | null> = {}): Calendar => {
+  if (!IANAZone.isValidZone(timeZone)) throw new Error(`Unknown time zone: ${timeZone}`)
+  return {
+    timeZone,
+    hours: { 0: null, 1: [540, 1020], 2: [540, 1020], 3: [540, 1020], 4: [540, 1020], 5: [540, 1020], 6: null },
+    exceptions: { ...Object.fromEntries(holidays.map((h) => [h, null])), ...exceptions },
+  }
 }
-const startOfDay = (ms: number) => Math.floor(ms / (DAY * MIN)) * DAY * MIN
+
+// Wall-clock time on a local day → instant. Nonexistent times (spring-forward gap) move forward, like PostgreSQL.
+const wall = (day: DateTime, minutes: number) =>
+  minutes >= 1440 ? day.plus({ days: 1 }).startOf('day')
+    : DateTime.fromObject({ year: day.year, month: day.month, day: day.day, hour: Math.floor(minutes / 60), minute: minutes % 60 }, { zone: day.zone })
+
+function windowOf(c: Calendar, day: DateTime): [number, number] | null {
+  const key = day.toISODate()!
+  const w = key in c.exceptions ? c.exceptions[key] : c.hours[day.weekday % 7] // Luxon: 1=Mon..7=Sun
+  return w ? [wall(day, w[0]).toMillis(), wall(day, w[1]).toMillis()] : null
+}
+const dayStart = (c: Calendar, ms: number) => DateTime.fromMillis(ms, { zone: c.timeZone }).startOf('day')
 
 /** Business minutes in [start, end). */
 export function businessMinutesBetween(c: Calendar, start: Date, end: Date): number {
-  const s = localMs(c, start.getTime()), e = localMs(c, end.getTime())
+  const s = start.getTime(), e = end.getTime()
   if (e <= s) return 0
   let total = 0
-  for (let d = startOfDay(s); d < e; d += DAY * MIN) {
-    const w = dayWindow(c, d)
+  for (let d = dayStart(c, s); d.toMillis() < e; d = d.plus({ days: 1 }).startOf('day')) {
+    const w = windowOf(c, d)
     if (w) total += Math.max(0, Math.min(e, w[1]) - Math.max(s, w[0])) / MIN
   }
   return total
@@ -43,17 +55,16 @@ export function businessMinutesBetween(c: Calendar, start: Date, end: Date): num
 /** Instant at which `minutes` business minutes have elapsed after `start`. */
 export function addBusinessMinutes(c: Calendar, start: Date, minutes: number): Date {
   let remaining = minutes
-  let cursor = localMs(c, start.getTime())
-  for (let i = 0; i < 3660; i++) {
-    const d = startOfDay(cursor)
-    const w = dayWindow(c, d)
-    if (w && cursor < w[1]) {
-      const from = Math.max(cursor, w[0])
+  const s = start.getTime()
+  let d = dayStart(c, s)
+  for (let i = 0; i < 3660; i++, d = d.plus({ days: 1 }).startOf('day')) {
+    const w = windowOf(c, d)
+    if (w && s < w[1]) {
+      const from = Math.max(s, w[0])
       const avail = (w[1] - from) / MIN
-      if (remaining <= avail) return new Date(from + remaining * MIN - c.utcOffsetMinutes * MIN)
+      if (remaining <= avail) return new Date(from + remaining * MIN)
       remaining -= avail
     }
-    cursor = d + DAY * MIN
   }
   throw new Error('Calendar has no working time')
 }

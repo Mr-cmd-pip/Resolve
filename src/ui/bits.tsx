@@ -18,7 +18,7 @@ export const StatusBadge = ({ s }: { s: Status }) => {
   const [label, cls, Icon] = STATUS[s]
   return <span className={clsx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', cls)}><Icon size={12} aria-hidden />{label}</span>
 }
-const PCLS: Record<Priority, string> = { P1: 'bg-red-600 text-white', P2: 'bg-orange-500 text-white', P3: 'bg-amber-300 text-amber-950', P4: 'bg-slate-300 text-slate-900', P5: 'bg-slate-200 text-slate-700' }
+const PCLS: Record<Priority, string> = { P1: 'bg-red-600 text-white', P2: 'bg-orange-700 text-white', P3: 'bg-amber-300 text-amber-950', P4: 'bg-slate-300 text-slate-900', P5: 'bg-slate-200 text-slate-700' }
 export const PriorityBadge = ({ p }: { p: Priority }) => <span title={`Priority ${p}`} className={clsx('rounded px-1.5 py-0.5 text-xs font-bold', PCLS[p])}>{p}</span>
 
 export function SlaChip({ sla, label }: { sla: SlaState; label: string }) {

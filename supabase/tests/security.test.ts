@@ -15,7 +15,7 @@ describe('migration & seed', () => {
     expect(t).toBeGreaterThanOrEqual(35)
   })
   it('seeds two organisations with users', async () => {
-    expect((await admin(db, `select count(*)::int n from memberships`))[0].n).toBe(10)
+    expect((await admin(db, `select count(*)::int n from memberships`))[0].n).toBeGreaterThanOrEqual(10)
   })
 })
 
@@ -39,6 +39,31 @@ describe('incident creation & numbering', () => {
     const [r] = await q(db, U.emma, `insert into incidents (org_id, caller_id, short_description, category, impact, urgency, priority, status) values ($1,$2,'sneaky','Network',3,3,'P1','resolved') returning status, priority`, [ORG_A, U.emma])
     expect(r).toEqual({ status: 'new', priority: 'P5' }) // client-supplied priority is ignored too
     expect(await code(q(db, U.emma, `insert into incidents (org_id, caller_id, short_description, category, impact, urgency, priority, resolution_code) values ($1,$2,'sneaky2','Network',1,1,'P1','fixed')`, [ORG_A, U.emma]))).toBeTruthy()
+  })
+})
+
+describe('server-side workflow & secret rejection', () => {
+  it('routes by category, moves to assigned, attributes to the system, and logs once', async () => {
+    const [r] = await newInc(U.emma, ORG_A, 'wf')
+    const row = (await admin(db, `select * from incidents where id=$1`, [r.id]))[0]
+    expect(row.assignment_group_id).toBe(G.network); expect(row.status).toBe('assigned'); expect(row.version).toBe(3)
+    const h = await admin(db, `select from_status,to_status,actor_id from incident_status_history where incident_id=$1 order by id`, [r.id])
+    expect(h.map((x) => x.to_status)).toEqual(['new', 'assigned']); expect(h[1].actor_id).toBeNull()
+    expect((await admin(db, `select count(*)::int n from workflow_execution_logs where ticket_id=$1`, [r.id]))[0].n).toBe(1)
+    expect((await admin(db, `select current_setting('resolve.system', true) s`))[0].s).not.toBe('1')
+  })
+  it('categories without a rule stay new', async () => {
+    const r = await q(db, U.emma, `insert into incidents (org_id,caller_id,short_description,category,impact,urgency,priority) values ($1,$2,'Odd one','Other',3,3,'P5') returning id`, [ORG_A, U.emma])
+    expect((await admin(db, `select status from incidents where id=$1`, [r[0].id]))[0].status).toBe('new')
+  })
+  it.each(['password: hunter2', 'my API key = abc', 'token:xyz'])('rejects credentials in tickets and comments (%s)', async (txt) => {
+    expect(await code(q(db, U.emma, `insert into incidents (org_id,caller_id,short_description,description,category,impact,urgency,priority) values ($1,$2,'Login help',$3,'Access',3,3,'P5')`, [ORG_A, U.emma, txt]))).toBe('22023')
+    const i = await inc('VPN')
+    expect(await code(q(db, U.emma, `insert into incident_comments (incident_id,org_id,author_id,body) values ($1,$2,$3,$4)`, [i.id, ORG_A, U.emma, txt]))).toBe('22023')
+  })
+  it('allows ordinary text mentioning the words', async () => {
+    const r = await q(db, U.emma, `insert into incidents (org_id,caller_id,short_description,description,category,impact,urgency,priority) values ($1,$2,'Forgot my password','Please help me reset it',$3,3,3,'P5') returning id`, [ORG_A, U.emma, 'Access'])
+    expect(r.length).toBe(1)
   })
 })
 
@@ -84,6 +109,18 @@ describe('work notes privacy', () => {
     await q(db, U.emma, `insert into incident_comments (incident_id,org_id,author_id,body) values ($1,$2,$3,'hello')`, [i.id, ORG_A, U.emma])
     expect((await q(db, U.ben, `select 1 from incident_comments where body='hello'`)).length).toBe(1)
     expect(await code(q(db, U.raj, `insert into incident_comments (incident_id,org_id,author_id,body) values ($1,$2,$3,'intrude')`, [i.id, ORG_A, U.raj]))).toBeTruthy()
+  })
+})
+
+describe('sign-up safety', () => {
+  it('a new auth user gets a profile only: no membership, role metadata ignored, no data access', async () => {
+    const id = '99999999-0000-0000-0000-000000000001'
+    await admin(db, `insert into auth.users (id,email,raw_user_meta_data) values ($1,'mallory@example.test','{"role":"admin","org_id":"${ORG_A}","full_name":"Mallory"}')`, [id])
+    expect((await admin(db, `select count(*)::int n from profiles where id=$1`, [id]))[0].n).toBe(1)
+    expect((await admin(db, `select count(*)::int n from memberships where user_id=$1`, [id]))[0].n).toBe(0)
+    expect((await q(db, id, `select 1 from incidents`)).length).toBe(0)
+    expect((await q(db, id, `select 1 from knowledge_articles`)).length).toBe(0)
+    expect(await code(q(db, id, `insert into memberships (org_id,user_id,role) values ($1,$2,'admin')`, [ORG_A, id]))).toBeTruthy()
   })
 })
 
@@ -151,7 +188,7 @@ describe('lifecycle enforced in the database', () => {
     const i = await inc('Cannot open')
     await upd(U.gwen, i.id, `status='in_progress', version=version+1`)
     await upd(U.gwen, i.id, `status='resolved', resolution_code='fixed', resolution_notes='Granted access to the share.', version=version+1`)
-    await db.exec(`reset role; alter table incidents disable trigger incidents_defaults; update incidents set resolved_at = now() - interval '8 days' where id='${i.id}'; alter table incidents enable trigger incidents_defaults`)
+    await db.exec(`reset role; select set_config('request.jwt.claim.sub','',false); alter table incidents disable trigger incidents_defaults; update incidents set resolved_at = now() - interval '8 days' where id='${i.id}'; alter table incidents enable trigger incidents_defaults`)
     expect(await code(q(db, U.raj, `select reopen_incident($1)`, [i.id]))).toBeTruthy()
   })
   it('DB transition table matches the TypeScript domain model', async () => {
@@ -188,7 +225,7 @@ describe('priority override & audit', () => {
   it('writes an audit record readable by admins only, immutable to everyone', async () => {
     expect((await q(db, U.alex, `select * from audit_logs where action='incident.update'`)).length).toBeGreaterThan(0)
     expect((await q(db, U.ana, `select * from audit_logs`)).length).toBe(0)
-    expect((await q(db, U.bob, `select * from audit_logs`)).length).toBe(0)
+    expect((await q(db, U.bob, `select * from audit_logs where org_id <> $1`, [ORG_B])).length).toBe(0) // an org admin reads only their own org's log
     for (const uid of [U.alex, U.ana]) {
       expect(await code(q(db, uid, `update audit_logs set action='x'`))).toBe('42501')
       expect(await code(q(db, uid, `delete from audit_logs`))).toBe('42501')

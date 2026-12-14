@@ -6,7 +6,8 @@
 import { useSyncExternalStore } from 'react'
 import { calcPriority, overridePriority } from '../domain/priority'
 import { validateTransition } from '../domain/lifecycle'
-import { computeSla, DEFAULT_TARGETS, weekdayCalendar, type SlaEvent } from '../domain/sla'
+import { incidentSla, DEFAULT_CAL } from '../domain/incidentSla'
+import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
 import { runWorkflows, type WfRule } from '../domain/workflow'
 import type { Level, Priority, Role, Status } from '../domain/types'
 
@@ -35,7 +36,7 @@ export const RULES: WfRule[] = [
   { id: 'wf-assigned', trigger: 'incident.updated', when: { status: 'new' }, then: { type: 'set_status', status: 'assigned' } },
 ]
 // Mon–Fri 09:00–17:00 UTC; holiday on 2026-12-25.
-export const CAL = weekdayCalendar(0, ['2026-12-25'])
+export const CAL = DEFAULT_CAL
 
 const ORG = 'org-acme'
 const mk = (id: string, name: string, role: Role, groups: string[] = []): User => ({ id, name, email: `${id}@acme.example`, role, groups, org: ORG })
@@ -114,7 +115,7 @@ function move(i: Incident, to: Status, actor: string, f: Partial<Incident>, sile
 
 export function createIncident(u: User, v: { short: string; description: string; category: string; impact: Level; urgency: Level }) {
   if (v.short.trim().length < 3) throw new Error('Short description is required')
-  if (/(password|passwd|api[_ -]?key|secret|token)\s*[:=]/i.test(v.description + v.short)) throw new Error('Do not include passwords, keys or tokens in a ticket')
+  if (looksLikeSecret(v.description + ' ' + v.short)) throw new Error(SECRET_MESSAGE)
   const n = ++db.seq[u.org]
   const i: Incident = { id: `inc-${n}`, org: u.org, number: `INC${String(n).padStart(7, '0')}`, caller: u.id, short: v.short.trim(), description: v.description, category: v.category,
     impact: v.impact, urgency: v.urgency, priority: calcPriority(v.impact, v.urgency), groupId: null, assignee: null, status: 'new', createdAt: nowIso(), version: 1 }
@@ -166,26 +167,15 @@ export function setArticleStatus(u: User, id: string, status: Article['status'])
   db.articles.find((a) => a.id === id)!.status = status; commit()
 }
 
-// ---- SLA derived from history + comments ----
+// ---- SLA derived from history + comments (shared with the live repo) ----
 export function slaFor(i: Incident, kind: 'response' | 'resolution') {
-  const ev: SlaEvent[] = [{ type: 'start', at: new Date(i.createdAt) }]
   const h = db.history.filter((x) => x.incident === i.id)
-  if (kind === 'resolution') {
-    for (const x of h) {
-      if (x.to === 'on_hold') ev.push({ type: 'pause', at: new Date(x.at) })
-      else if (x.from === 'on_hold') ev.push({ type: 'resume', at: new Date(x.at) })
-      if (x.to === 'resolved' || x.to === 'cancelled') ev.push({ type: 'stop', at: new Date(x.at) })
-      if (x.from === 'resolved' && x.to === 'in_progress') ev.length = 1 // reopen: new resolution instance
-    }
-  } else {
-    const firstReply = db.comments.filter((c) => c.incident === i.id && !c.internal && c.author !== i.caller).map((c) => c.at)
-    const firstWork = h.find((x) => x.to === 'in_progress')?.at
-    const stop = [...firstReply, ...(firstWork ? [firstWork] : [])].sort()[0]
-    if (stop) ev.push({ type: 'stop', at: new Date(stop) })
-  }
-  return computeSla(CAL, ev, DEFAULT_TARGETS[i.priority][kind], new Date(nowIso()))
+  const replies = db.comments.filter((c) => c.incident === i.id && !c.internal && c.author !== i.caller).map((c) => c.at)
+  const r = incidentSla(i, h, replies, new Date(nowIso()))
+  return kind === 'response' ? r.resp : r.res
 }
 export const userName = (id: string | null) => db.users.find((u) => u.id === id)?.name ?? '—'
 // test hooks
+export const snapshotDB = () => db
 export const __users = () => db.users
 export const __incidents = () => db.incidents

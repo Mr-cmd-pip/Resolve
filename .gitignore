@@ -2,3 +2,10 @@ node_modules
 dist
 .playwright-mcp
 .env*
+!.env.example
+
+test-results/
+playwright-report/
+
+# Supabase CLI scratch
+supabase/.temp/

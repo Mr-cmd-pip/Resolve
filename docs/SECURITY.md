@@ -1,0 +1,79 @@
+# Security
+
+Resolve's security rests on **Postgres, not the UI**. The browser holds only the public (publishable) key and the user's session; every rule below is enforced by row-level security (RLS), triggers and privileges that a modified client cannot bypass. The UI hides things for usability only.
+
+## Layers
+
+| Layer | What it enforces |
+|---|---|
+| Supabase Auth | Identity. Email + password; sign-ups create a *profile only*. |
+| `memberships` (RLS-protected) | Org and role. The client never sends a role; the database reads it. |
+| RLS policies | Who can read/write each row (org isolation, requester ownership, group scope, work-note privacy). |
+| Triggers | Lifecycle (`valid_transition`), optimistic version lock, priority matrix and override-with-reason, immutable columns, server-owned dates, assignee/group checks, credential rejection, audit, SLA clocks, throttling. |
+| Privileges | `anon` has no table or function access. Clients cannot write audit, history, SLA, counter or Phase-3 tables. |
+| Service-role key | Never in `src/` or the build output (tested). Used only by `scripts/seed-users.ts` on the owner's machine. |
+
+## Organisation isolation
+
+`supabase/tests/isolation.test.ts` runs a matrix over **every table that has an `org_id`** (and the ones that don't):
+every role of org A reads zero rows of org B from every table, and the reverse; org B staff and admins update/delete zero org A rows in any table; an org B admin cannot create org A configuration, roles, tickets, audit rows or notifications. A guard asserts the matrix is not vacuous (at least 12 tables hold org A data).
+
+## Function inventory (SECURITY DEFINER)
+
+Definer functions run with their owner's rights, so each has `search_path = public, pg_temp` (test: no function lacks it) and is not callable by clients unless listed under *Callable*.
+
+| Function | Why it is a definer | Callable by signed-in users |
+|---|---|---|
+| `auth_role`, `is_staff`, `in_group`, `can_see_profile` | RLS helpers; avoid policy recursion | yes (needed by policies) |
+| `reopen_incident` | Reopen within 7 days, checks caller | yes (the one RPC) |
+| `safe_uuid`, `sla_valid_*`, `valid_transition` | Pure helpers used by policies/constraints (not definers) | yes |
+| `set_incident_defaults`, `apply_workflows`, `log_creation`, `check_incident_assignee`, `throttle`, `audit_change`, `check_group_member`, `handle_new_user`, `article_*`, `sla_on_*`, `reject_secrets`, `lock_incident_dates` | Triggers | no (trigger firing does not need EXECUTE) |
+| `next_incident_number`, `sla_*` engine, `sla_tick`, `sla_backfill` | Write tables clients cannot | no |
+
+Test `clients can execute only the whitelisted functions`: the set of functions `authenticated` can execute equals the list above; `anon` executes none.
+
+## Phase 2F review: findings and fixes
+
+Method: write the tests first, run them against migrations 0001–0004, then fix in `0005_security_review.sql`. **16 of 33 new checks failed on 0001–0004; all pass on 0005.**
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | Survey could be filed under another org (`org_id` unchecked) → leaked into that org's staff view | policy ties `org_id` to the incident |
+| 2 | Clients could rewrite `resolved_at` / `closed_at` (reopen window, resolution metrics) | server-owned; restored unless the status change sets them |
+| 3 | Staff could create a ticket assigned to a non-member / another org's user (check existed on UPDATE only) | insert trigger |
+| 4 | Agents could read other people's **draft** article versions | versions inherit article visibility |
+| 5 | Tickets inserted already resolved/closed/on hold ran SLA clocks forever and would escalate | stop/pause applied at insert |
+| 6 | Phase-3 tables take `org_id` from the client (cross-org task/approval forgery) | client writes revoked until rebuilt |
+| 7 | Users could rewrite their own notification text | only `read_at` updatable |
+| 8 | "Own asset" policy compared a column with itself (never matched) and the assignment row was unreadable | fixed policy + read policy |
+| 9 | Attachment row could point outside its own `<org>/<incident>/` folder | check constraint (new rows) |
+| 10 | Role grants and config changes were not audited | audit trigger with the real actor on memberships, groups, group members, priority rules, workflow rules, SLA definitions, calendars |
+| 11 | Bucket had no size/type limit; uploads allowed on closed tickets; a malformed object path could raise a cast error inside policies | bucket limits, status check, `safe_uuid` |
+| 12 | Definer functions lacked `pg_temp` in `search_path` (temp-table shadowing) | all functions pinned to `public, pg_temp` |
+| 13 | Trigger functions were executable via the API | revoked |
+| 14 | `anon` could execute helper functions | revoked; allowlist test |
+| 15 | No abuse throttling | 30 incidents/hour and 60 comments+notes/10 min per user (SQLSTATE 53400) |
+| 16 | `liveRepo` queries were not scoped by org, so a user in two orgs saw both mixed | explicit `org_id` filter (RLS remains the control) |
+
+## Throttling
+
+Database level, per user, API calls only (trusted contexts with no JWT are exempt). Auth endpoints (sign-in, reset, sign-up) are rate limited by Supabase Auth itself; tune them under Authentication → Rate Limits and **turn public sign-ups off**. The count-then-insert check is not atomic, so a burst of parallel requests can overshoot slightly.
+
+## Decisions and known limits (not fixed on purpose)
+
+- **Group managers and admins see every ticket of their org** (they route work between groups). Agents see only their groups plus unassigned. A group manager can change membership of any group in the org. Tighten if your org needs per-group managers. (Test documents the current rule.)
+- **Knowledge HTML** is sanitised in the browser (DOMPurify) when rendered. The database does not sanitise it: a regex blocklist would give false assurance. Only knowledge managers/admins publish.
+- Requesters can read `priority_override_reason` of their own tickets through the raw API (not shown in the UI).
+- `resolve.system` (the setting that marks automated changes) cannot be set by clients through the API.
+- Calendar holidays and incident comments are not in the generic audit trigger.
+- Concurrency: incident numbers rely on a row lock on the org counter, with `unique(org_id, number)` as the backstop. The test engine is one connection, so this is **not** tested there; `scripts/live-smoke.ts` fires 10 parallel creates against the real project.
+- Storage: policies are tested in the PGlite stand-in with a stubbed `storage` schema, not in Supabase Storage itself.
+- Attachment upload UI does not exist yet (Phase 3); the controls above are the rules it will have to meet.
+
+## What the tests do not prove
+
+They run in PGlite (PostgreSQL compiled to WASM) with stubbed `auth` and `storage`, one connection, not Supabase itself. After applying a migration to the real project, run **Database → Advisors → Security** and `scripts/live-smoke.ts`; treat anything they report as authoritative over this document.
+
+## Reporting
+
+This is a portfolio project; there is no production deployment or customer data. Do not put real credentials into tickets: the database rejects obvious secrets (passwords, API keys, tokens), but that is a guard rail, not a scanner.

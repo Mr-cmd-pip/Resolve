@@ -1,6 +1,6 @@
 -- Fictional demo data: two organizations (Acme, Globex) for isolation testing.
 -- PREREQUISITE: the auth users below must already exist in auth.users (ids fixed, see src/../supabase/tests/ids.ts).
--- Rows whose user does not exist are skipped, so this file is safe to re-run. Passwords are never stored here.
+-- Rows whose user does not exist are skipped. Run it ONCE: the sample incidents are not de-duplicated. Passwords are never stored here.
 insert into organizations (id, name) values
   ('a0000000-0000-0000-0000-000000000001','Acme Corp'),
   ('a0000000-0000-0000-0000-000000000002','Globex Inc') on conflict do nothing;
@@ -26,6 +26,26 @@ insert into assignment_groups (id, org_id, name) values
 insert into priority_rules (org_id, impact, urgency, priority)
 select o.id, i, u, (array['P1','P2','P3','P2','P3','P4','P3','P4','P5'])[(i-1)*3+u]
 from organizations o, generate_series(1,3) i, generate_series(1,3) u on conflict do nothing;
+
+
+-- Business calendars and SLA policy (before the tickets, so seeded tickets get SLA clocks).
+insert into business_calendars (id, org_id, name, time_zone, hours)
+select v.id::uuid, o.id, v.name, v.tz, v.hours::jsonb from (values
+  ('b0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000001','Acme HQ (Singapore)','Asia/Singapore','{"0":null,"1":[540,1020],"2":[540,1020],"3":[540,1020],"4":[540,1020],"5":[540,1020],"6":null}'),
+  ('b0000000-0000-0000-0000-000000000002','a0000000-0000-0000-0000-000000000002','Globex (New York)','America/New_York','{"0":null,"1":[540,1020],"2":[540,1020],"3":[540,1020],"4":[540,1020],"5":[540,1020],"6":null}')
+) v(id, org, name, tz, hours) join organizations o on o.id = v.org::uuid on conflict do nothing; -- skipped for organizations that don't exist yet
+insert into calendar_holidays (calendar_id, day, name, hours)
+select c.id, v.day::date, v.name, v.hours::jsonb from (values
+  ('b0000000-0000-0000-0000-000000000001','2026-12-25','Christmas Day',null),
+  ('b0000000-0000-0000-0000-000000000001','2026-12-24','Christmas Eve (half day)','[540,780]')
+) v(cal, day, name, hours) join business_calendars c on c.id = v.cal::uuid on conflict do nothing;
+insert into sla_definitions (org_id, kind, priority, target_minutes, calendar_id, pause_statuses, stop_statuses)
+select c.org_id, k.kind, p.pr, case k.kind when 'response' then p.resp else p.res end, c.id,
+       case k.kind when 'resolution' then array['on_hold'] else array[]::text[] end,
+       case k.kind when 'response' then array['in_progress','resolved','cancelled'] else array['resolved','cancelled'] end
+from business_calendars c, (values ('response'),('resolution')) k(kind),
+     (values ('P1',15,240),('P2',60,480),('P3',240,960),('P4',480,2400),('P5',960,4800)) p(pr,resp,res)
+on conflict do nothing;
 
 insert into memberships (org_id, user_id, role)
 select v.o::uuid, p.id, v.r::user_role from (values
@@ -73,3 +93,10 @@ select 'a0000000-0000-0000-0000-000000000001', v.t, v.b, v.c, v.s, p.id from (va
   ('Fixing VPN disconnects','<p>Update your VPN client, then switch to the <b>UDP</b> profile.</p>','Network','published'),
   ('Draft: laptop imaging guide','<p>Pending review.</p>','Hardware','review')) v(t,b,c,s)
   join profiles p on p.id = '00000000-0000-0000-0000-000000000007' where not exists (select 1 from knowledge_articles);
+
+-- Workflow rules (after the tickets above so seeded tickets are not auto-assigned). Category -> group, then status 'assigned'.
+insert into workflow_rules (org_id, name, trigger, condition, action)
+select 'a0000000-0000-0000-0000-000000000001', 'Route ' || v.c, 'incident.created', jsonb_build_object('category', v.c), jsonb_build_object('type','assign_group','group_id', v.g)
+from (values ('Network','c0000000-0000-0000-0000-000000000002'),('Security','c0000000-0000-0000-0000-000000000004'),('Access','c0000000-0000-0000-0000-000000000006'),
+             ('Software','c0000000-0000-0000-0000-000000000003'),('Hardware','c0000000-0000-0000-0000-000000000005'),('Email','c0000000-0000-0000-0000-000000000001')) v(c,g)
+where exists (select 1 from assignment_groups where id = v.g::uuid) and not exists (select 1 from workflow_rules where name = 'Route ' || v.c);

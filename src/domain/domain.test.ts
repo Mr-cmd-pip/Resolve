@@ -6,7 +6,7 @@ import { runWorkflows, type WfRule, type WfEvent } from './workflow'
 
 const d = (s: string) => new Date(s + 'Z')
 // 2026-01-05 is a Monday. Calendar: Mon–Fri 09:00–17:00 UTC, holiday Wed 2026-01-07.
-const cal = weekdayCalendar(0, ['2026-01-07'])
+const cal = weekdayCalendar('UTC', ['2026-01-07'])
 
 describe('priority', () => {
   it('maps the matrix corners', () => {
@@ -56,7 +56,7 @@ describe('business time', () => {
     expect(addBusinessMinutes(cal, d('2026-01-06T16:00:00'), 120).toISOString()).toBe('2026-01-08T10:00:00.000Z') // over holiday
   })
   it('honours timezone offsets', () => {
-    const c = weekdayCalendar(-300) // UTC-5: 09:00 local = 14:00 UTC
+    const c = weekdayCalendar('Etc/GMT+5') // UTC-5: 09:00 local = 14:00 UTC
     expect(businessMinutesBetween(c, d('2026-01-05T14:00:00'), d('2026-01-05T15:00:00'))).toBe(60)
     expect(businessMinutesBetween(c, d('2026-01-05T09:00:00'), d('2026-01-05T13:00:00'))).toBe(0)
   })

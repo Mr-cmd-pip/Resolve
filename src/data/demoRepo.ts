@@ -1,0 +1,68 @@
+import * as S from './store'
+import { isStaffRole, SORT_IDS, type ArticleRow, type Dashboard, type Filters, type IncidentRow, type Repo, type SavedView } from './repo'
+
+const row = (i: S.Incident, staff: boolean): IncidentRow => ({
+  id: i.id, number: i.number, short: i.short, description: i.description, category: i.category, impact: i.impact, urgency: i.urgency, priority: i.priority, status: i.status,
+  groupId: i.groupId, assigneeId: i.assignee, callerId: i.caller, version: i.version, createdAt: i.createdAt, resolvedAt: i.resolvedAt, holdReason: i.holdReason,
+  resolutionCode: i.resolutionCode, resolutionNotes: i.resolutionNotes, overrideReason: i.overrideReason, rating: i.rating,
+  callerName: S.userName(i.caller), assigneeName: S.userName(i.assignee), groupName: S.snapshotDB().groups.find((g) => g.id === i.groupId)?.name ?? '',
+  ...(staff && ['new', 'assigned', 'in_progress', 'on_hold'].includes(i.status) ? { resp: S.slaFor(i, 'response'), res: S.slaFor(i, 'resolution') } : {}),
+})
+const STATUS_ORDER = ['new', 'assigned', 'in_progress', 'on_hold', 'resolved', 'closed', 'cancelled'] // same order as the DB enum
+const user = (id: string) => S.snapshotDB().users.find((u) => u.id === id)!
+
+/** Adapter over the in-memory demo store. Isolated: never touches Supabase. */
+export function demoRepo(userId: string): Repo {
+  const u = user(userId)
+  const staff = isStaffRole(u.role)
+  const me = { id: u.id, name: u.name, email: u.email, role: u.role, orgId: u.org, groupIds: u.groups }
+  const visible = () => S.snapshotDB().incidents.filter((i) => S.canSee(u, i))
+  const match = (i: S.Incident, f: Filters) => (!f.mine || i.caller === u.id) && (!f.status || i.status === f.status) && (!f.priority || i.priority === f.priority) && (!f.group || i.groupId === f.group)
+    && (!f.unassigned || !i.assignee) && (!f.text || (i.number + ' ' + i.short).toLowerCase().includes(f.text.toLowerCase()))
+  const wrap = async <T,>(fn: () => T) => fn()
+  return {
+    mode: 'demo', me, now: () => new Date(S.snapshotDB().now),
+    groups: async () => S.snapshotDB().groups.map((g) => ({ id: g.id, name: g.name })),
+    listIncidents: async (f, page, size, sort) => {
+      const all = visible().filter((i) => match(i, f))
+      const key = sort && SORT_IDS.includes(sort.id) ? sort.id : 'createdAt'
+      const val = (i: S.Incident) => (key === 'number' ? i.number : key === 'priority' ? i.priority : key === 'status' ? STATUS_ORDER.indexOf(i.status) : i.createdAt)
+      const dir = (sort ? (sort.desc ? -1 : 1) : -1)
+      all.sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : a.id.localeCompare(b.id)) * dir)
+      return { rows: all.slice(page * size, page * size + size).map((i) => row(i, staff)), total: all.length } },
+    search: async (t) => visible().filter((i) => (i.number + i.short).toLowerCase().includes(t.toLowerCase())).slice(0, 5).map((i) => ({ id: i.id, number: i.number, short: i.short })),
+    async getIncident(id) {
+      const d = S.snapshotDB(); const i = d.incidents.find((x) => x.id === id)
+      if (!i || !S.canSee(u, i)) return null
+      const timeline = [
+        ...d.history.filter((h) => h.incident === id).map((h) => ({ at: h.at, internal: false, text: h.from ? `${S.userName(h.actor)} moved ${h.from} → ${h.to}${h.reason ? ` (${h.reason})` : ''}` : `${S.userName(h.actor)} opened the ticket` })),
+        ...S.commentsFor(u, id).map((c) => ({ at: c.at, internal: c.internal, text: `${S.userName(c.author)}: ${c.body}` })),
+      ].sort((a, b) => a.at.localeCompare(b.at))
+      return { incident: row(i, staff), timeline, members: d.users.filter((x) => i.groupId && x.groups.includes(i.groupId)).map((x) => ({ id: x.id, name: x.name })),
+        audit: u.role === 'admin' ? d.audit.filter((a) => a.text.startsWith(i.number)).map((a) => ({ at: a.at, text: a.text })) : [] }
+    },
+    createIncident: (v) => wrap(() => S.createIncident(u, v).id),
+    updateIncident: (id, c) => wrap(() => S.updateIncident(u, id, c)),
+    setPriority: (id, p, r) => wrap(() => S.setPriority(u, id, p, r)),
+    addComment: (id, b, internal) => wrap(() => S.addComment(u, id, b, internal)),
+    reopen: (id) => wrap(() => S.reopen(u, id)),
+    rate: (id, n) => wrap(() => S.rate(u, id, n)),
+    async dashboard(): Promise<Dashboard> {
+      const d = S.snapshotDB(); const mine = visible()
+      const active = mine.filter((i) => !['resolved', 'closed', 'cancelled'].includes(i.status)).map((i) => row(i, true))
+      const done = mine.filter((i) => i.resolvedAt)
+      return {
+        active, truncated: false, breached: active.filter((i) => i.res?.breached || i.resp?.breached),
+        avgResolutionHours: done.length ? done.reduce((a, i) => a + (Date.parse(i.resolvedAt!) - Date.parse(i.createdAt)), 0) / done.length / 3600000 : null,
+        recent: d.history.filter((h) => mine.some((i) => i.id === h.incident)).slice(-7).reverse().map((h) => { const i = d.incidents.find((x) => x.id === h.incident)!; return { incidentId: i.id, at: h.at, text: `${i.number} ${h.from ? `${h.from} → ${h.to}` : 'created'} · ${S.userName(h.actor)}` } }),
+        workload: d.users.filter((x) => x.role === 'agent' || x.role === 'group_manager').map((x) => ({ name: x.name.split(' ')[0], open: active.filter((i) => i.assigneeId === x.id).length })),
+      }
+    },
+    articles: async (): Promise<ArticleRow[]> => S.snapshotDB().articles.map((a) => ({ id: a.id, title: a.title, body: a.body, category: a.category, status: a.status, helpful: a.helpful })),
+    articleHelpful: (id) => wrap(() => S.feedback(id)),
+    setArticleStatus: (id, s) => wrap(() => S.setArticleStatus(u, id, s)),
+    views: async (): Promise<SavedView[]> => JSON.parse(localStorage.getItem('resolve-demo-views') ?? '[]'),
+    saveView: async (name, filters, table) => { const v: SavedView[] = JSON.parse(localStorage.getItem('resolve-demo-views') ?? '[]'); localStorage.setItem('resolve-demo-views', JSON.stringify([...v.filter((x) => x.name !== name), { name, filters, table }])) },
+    advanceClock: (h) => S.advanceClock(h),
+  }
+}

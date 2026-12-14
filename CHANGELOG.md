@@ -2,3 +2,52 @@
 ## Unreleased (Phase 2A)
 - Validated schema on real PostgreSQL; found 1 blocker, 4 high-severity defects (see docs/DATABASE.md).
 - Added `0002_security_hardening.sql`, `seed.sql` (2 fictional orgs), PGlite test harness, 33 DB security tests, `saved_views`.
+
+## Phase 2B (auth)
+- Supabase Auth (email+password): login, logout, session restore/refresh, password reset + set-new-password, expiry notice, loading/error/no-membership states. `src/auth/AuthProvider.tsx`, `src/ui/AuthScreens.tsx`, `src/ui/Root.tsx`.
+- Profile and membership/role are read from RLS-protected tables; the client never sends or chooses a role. Sign-up creates a profile only (DB test).
+- Demo mode is isolated (own store, no Supabase session) and labelled in-app.
+- `scripts/seed-users.ts` (run by the owner with the service-role key) and `scripts/gen-types.ts`.
+
+## Phase 2C (persistent data layer)
+- `Repo` interface with `demoRepo` and `liveRepo` (Supabase); UI rewritten onto TanStack Query (loading/error/retry, cache invalidation, 20–30s background refresh in live mode, server-side filtering + pagination).
+- Migration `0003`: server-side workflow routing with duplicate guard, system actor (null) for automated changes, DB-level credential rejection.
+- Persisted: incidents, updates, assignment, priority overrides, transitions, comments, work notes, history, reopen, ratings, knowledge, saved views, per-ticket audit (admin).
+- `scripts/live-smoke.ts` for verifying the live path with the demo users.
+
+## Phase 2D (TanStack Query & Table)
+- Dependency audit: `@tanstack/react-table` was **not** installed (installed now: v9, current `latest`; API differs from v8). Removed unused `react-router-dom`, `motion`, `zod`, `@types/dompurify` (dompurify ships its own types). Added `tsx` (scripts used it via npx). Re-add zod/react-hook-form with the Phase 3 dynamic forms.
+- Incident table on TanStack Table: server-side sorting (number, priority, status, opened; whitelisted) and pagination (25/50/100), column visibility menu, `aria-sort` + sr-only caption, layout remembered per user and saved with saved views. Query-key includes filters, page, size and sort.
+- Not done on purpose: row selection (no bulk action exists to use it), client-side filtering (server does it).
+- TanStack Query was already in use (2C). Mutations stay on the small `useAct` wrapper rather than `useMutation`: it adds nothing the wrapper doesn't (busy/error + invalidate).
+
+## Phase 2E (SLA engine)
+- Calendars are IANA time-zone aware (Luxon in TS; `AT TIME ZONE` in SQL): DST, holidays, half-day exceptions. `utc_offset_minutes` dropped (was unused).
+- Migration `0004`: server-side SLA engine (`ticket_slas`/`sla_events` populated by triggers), pause/resume/stop/reopen/retarget, once-only warn/breach escalation with notifications + audit, `sla_tick()` scheduled by pg_cron, backfill helper, clients locked out of the engine.
+- Live UI now displays server-calculated SLA and flags stale figures; demo clock stays demo-only.
+- 68 new tests (124 total) including TS↔SQL parity on shared DST/time-zone cases.
+- Fixed in tests: a hand-derived London case disagreed with the engine; the engine was right.
+
+## Phase 2F (security review)
+- `0005_security_review.sql`: 16 findings fixed (survey org forgery, writable `resolved_at`/`closed_at`, assignee check on insert, draft leak via article versions, SLA clocks on closed inserts, Phase-3 tables closed to client writes, notification rewrite, asset policy, attachment path check, audit of role/config changes, storage limits and status check, `search_path` pinning, trigger/anon function privileges, throttling).
+- New tests: hardening, two-organisation isolation matrix, throttling (34 new, 158 total). 16 of 33 DB checks written for the review failed on 0001–0004.
+- `liveRepo` scopes every query by org. `docs/SECURITY.md`. `scripts/live-smoke.ts` adds a 10-way concurrent-create check.
+
+## Phase 2G (end-to-end tests)
+- Playwright: 20 scenarios × Chromium/Firefox/WebKit against demo mode (deterministic fixtures, traces and screenshots on failure); opt-in read-only live specs. 120/120 passed over two repeated runs.
+- Fixed two defects found by the suite: demo query cache leaked between accounts; incident table overflowed horizontally on mobile.
+
+## Phase 2H (UI/UX)
+- **Kanban board** (`@dnd-kit/core`): drag by handle; invalid columns are not drop targets (rules come from the same lifecycle table the server enforces, unit-tested in `domain/board.test.ts`); moves that need data (group, hold reason, resolution) open a form instead of failing; keyboard dragging (space, arrows jump to the next *allowed* column, space) plus a "Move to" list on every card; screen-reader announcements.
+- **Dialogs** on the native `<dialog>` (focus trap, Escape, focus returns to the opener, works in Safari): priority override reason, close/cancel ticket confirmation, save view, reset demo data. Browser `prompt()`/`confirm()` removed.
+- Dashboard: attention tiles first (P1, SLA breaches, unassigned) and clickable, opening the filtered queue. Empty states with a way out and "Clear filters". Saved views now also restore sorting, columns and page size. SLA status moved into the ticket header. Selected comment tab is visible.
+- Skip link, focus moved to the page on navigation, page titles, 40px touch targets.
+- Colour contrast fixed (axe baseline), component CSS moved into the `components` layer so utility classes can override it (fixed the search icon overlapping its placeholder).
+- Defects found by the new tests: dialog focus return failed in Safari; demo query cache and mobile overflow (see 2G).
+- Not done: shadcn/ui (the app's own components already meet the needs; adding Radix + a generator would replace working code), dnd-kit sortable ordering within a column (the board changes status, not rank), a screen-reader pass.
+
+## Phase 2I (deployment readiness)
+- `vercel.json`: Vite build, SPA rewrite, security headers (strict CSP with no inline script/style, HSTS, frame/nosniff/referrer/permissions/COOP), immutable asset caching.
+- `.env.example` (and `.gitignore` fixed so it is not ignored), favicon, Open Graph image and metadata, `ErrorBoundary`, `docs/DEPLOYMENT.md`.
+- `scripts/serve-dist.mjs` serves `dist/` with those headers; `npm run e2e:prod` runs the browser suite against the production build (108 passed), including live sign-in under the CSP, headers, deep-link fallback and a no-secret-in-bundle check.
+- **Not deployed:** requires the owner's Vercel account. The Git repository exists but the 2A–2I work is uncommitted.
