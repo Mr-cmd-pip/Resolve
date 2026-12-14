@@ -31,6 +31,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await nav(page, 'My tickets').click(); await openTicket(page, INC(1)); await scan(page, 'requester ticket detail')
     })
     test('staff screens', async ({ page }) => {
+      test.setTimeout(90_000) // about eight screens, each scanned by axe: close to the 30 s default on a busy machine
       await signInDemo(page, 'Alex Admin'); await scan(page, 'dashboard')
       await page.getByRole('button', { name: /^Notifications/ }).click(); await scan(page, 'notifications')
       await nav(page, 'Dashboard').click(); await page.getByRole('button', { name: 'Reports', exact: true }).click(); await expect(page.getByRole('region', { name: 'Open backlog' })).toBeVisible(); await scan(page, 'reports')
