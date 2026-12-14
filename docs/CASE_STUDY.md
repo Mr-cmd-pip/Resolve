@@ -47,7 +47,7 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 | Schema | 37 tables, 56 foreign keys, 59 RLS policies, 34 triggers; 7 migrations |
 | Tests | **277** unit and database tests: 90 unit (domain, SLA time zones, board rules, catalog validation, request lifecycle, demo store) and 187 database (fulfilment 30, catalog 49, security 40, SLA 34, hardening 22, isolation 7, throttling 5) |
 | Browser | 43 scenarios (20 from the brief, 11 UX, 6 catalog, 6 approvals) on Chromium, Firefox and WebKit, plus an axe-core scan of every main screen in two themes: **144 passed** against the production build with the Vercel headers and CSP; 9 live specs against a real project passed earlier (before the catalog) |
-| Live | 27 smoke checks against a Supabase dev project, all passed (15 incident and SLA checks, 12 service-catalog checks), including 10 concurrent creates with unique numbers and a verified running SLA scheduler |
+| Live | 39 smoke checks against a Supabase dev project, all passed (15 incident and SLA checks, 12 service-catalog checks, 12 approval and fulfilment checks), including 10 concurrent creates with unique numbers and a verified running SLA scheduler |
 | Code | roughly 2,000 lines of TypeScript in `src/` (including unit tests), 730 lines of database tests, 530 lines of browser tests |
 
 ## 6. Limitations (stated plainly)
@@ -56,7 +56,7 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 - No real users or data; demo accounts share a password and are for a dev project only.
 - Database tests do not run on Supabase itself; storage policies are tested only in the stand-in and there is no upload screen.
 - No screen-reader session; automated accessibility scanning catches only part of the problems.
-- Phase 3A (catalog and request submission) is verified in the test database, the browser and the live dev project. Phase 3B (approvals and fulfilment) is verified in the test database, including applying its migration over existing requests, and in the browser; it is not yet on the live project. Notifications, attachments, reports and assets are not built, and fulfilment is one task per request; there is no UI for editing calendars or SLA targets; the phone layout scrolls the incident table sideways; ordering within a Kanban column is not supported.
+- Phase 3A (catalog and request submission) is verified in the test database, the browser and the live dev project. Phase 3B (approvals and fulfilment) is verified in the test database (including applying its migration over existing requests), in the browser and on the live dev project (including one concurrent approve/reject race). Notifications, attachments, reports and assets are not built, and fulfilment is one task per request; there is no UI for editing calendars or SLA targets; the phone layout scrolls the incident table sideways; ordering within a Kanban column is not supported.
 - Throttling counts then inserts, so a parallel burst can overshoot slightly.
 
 ## 7. Next steps

@@ -1,6 +1,6 @@
 # Database
 
-Migrations (apply in order; `0001`–`0006` are applied to the dev Supabase project, `0007` once you run `apply-0007.sql`): `0001_schema.sql` (RLS, numbering), `0002_security_hardening.sql` (fixes below + `saved_views`), `0003_workflows_and_secrets.sql`, `0004_sla_engine.sql`, `0005_security_review.sql` and `0006_service_catalog.sql` and `0007_approvals_fulfilment.sql` (see SECURITY.md). 37 tables in total; diagrams in [ERD.md](ERD.md). Applied migrations are never edited: every fix is a new file.
+Migrations (apply in order; `0001`–`0007` are all applied to the dev Supabase project): `0001_schema.sql` (RLS, numbering), `0002_security_hardening.sql` (fixes below + `saved_views`), `0003_workflows_and_secrets.sql`, `0004_sla_engine.sql`, `0005_security_review.sql` and `0006_service_catalog.sql` and `0007_approvals_fulfilment.sql` (see SECURITY.md). 37 tables in total; diagrams in [ERD.md](ERD.md). Applied migrations are never edited: every fix is a new file.
 
 ## Defects found by running 0001 on real PostgreSQL (all fixed in 0002)
 | Severity | Defect |

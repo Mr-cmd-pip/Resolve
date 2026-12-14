@@ -67,7 +67,7 @@
 ## Phase 3B: approvals and fulfilment
 - Migration `0007_approvals_fulfilment.sql` (+ `apply-0007.sql`): requests are routed at submission: no approval needed → a fulfilment task for the item's group; approval needed → approvals for the managers of that group, else administrators, never the requester; nobody eligible → the request is refused (fail closed). `decide_approval`, `set_task_status`, `cancel_request` are the only ways to change them; a trigger enforces the request, approval and task lifecycles whoever writes. First decision wins; the others are withdrawn. A rejection reason is copied to the request so the requester can read it. Existing `submitted` requests are routed by the migration itself.
 - UI: Requests workspace with tabs (requests, approvals, tasks) for staff, status and rejection reason and Cancel for requesters; same rules in demo mode (`src/domain/requestLifecycle.ts`).
-- Tests: 38 new unit/database tests (277 total), 6 new browser scenarios (43), approvals and tasks screens in the axe scan, 12 new live-smoke checks (skipped until 0007 is applied), including a concurrent approve/reject race.
+- Tests: 38 new unit/database tests (277 total), 6 new browser scenarios (43), approvals and tasks screens in the axe scan, 12 new live-smoke checks, all passed on the dev project after 0007 was applied, including a concurrent approve/reject race.
 - Found and fixed while testing: a NULL in an authorization check that would have let another organisation's administrator move a task; a column/variable name clash in SQL; reject/cancel dialogs that showed server errors outside the dialog.
 - Not in this phase: notifications (3C), attachments (3D), multi-step fulfilment.
 

@@ -32,7 +32,7 @@ Live mode needs a Supabase project: copy `.env.example` to `.env.local`, apply `
 | `npm test` | **277** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
 | `npm run e2e` | 43 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
 | `npm run e2e:prod` | the same suite against the production build behind the Vercel headers/CSP (144 passed) |
-| `scripts/live-smoke.ts` | 27 checks against a real Supabase dev project: all passed, including 10 parallel creates, the running SLA scheduler and 12 service-catalog checks (migration 0006 applied there) |
+| `scripts/live-smoke.ts` | 39 checks against a real Supabase dev project: all passed, including 10 parallel creates, the running SLA scheduler, 12 service-catalog checks and 12 approval/fulfilment checks (migrations through 0007 applied there), among them a concurrent approve/reject race |
 
 Limits: the database tests use PGlite with stubbed `auth`/`storage`, not Supabase itself; accessibility has had an automated scan but no screen-reader session; nothing has been deployed to Vercel yet. See [docs/TESTING.md](docs/TESTING.md).
 

@@ -75,7 +75,7 @@ Other properties, each tested: unknown, inactive and other-organisation items al
 
 ## Phase 3B review: approvals and fulfilment (migration 0007)
 
-Method as before: tests first (`supabase/tests/fulfillment.test.ts`, 30 checks), baseline on 0006 (29 fail: the machinery did not exist), then 0007. Nothing here is applied to the live project until you run `apply-0007.sql`.
+Method as before: tests first (`supabase/tests/fulfillment.test.ts`, 30 checks), baseline on 0006 (29 fail: the machinery did not exist), then 0007. Applied to the live dev project and checked by the live smoke test.
 
 Rules, each with a test: approvers are the managers of the item's fulfilment group, else administrators, and **never the requester** (a group manager asking for their own group's item goes to an administrator); if nobody is eligible the request is **refused, not auto-approved**, and no number is used; at the moment of deciding the caller's own standing is re-checked (still an administrator or group manager, and not the requester), so someone demoted after assignment cannot act, while an approval assigned to an administrator stays valid if its group later gains a manager; the first decision wins and the other approvers' rows are withdrawn; rejection needs a reason (no credentials, 500 characters) and is copied to the request because requesters cannot read `approvals`; only members of a task's group, or an administrator, can move it, and only forward; a requester can cancel only before fulfilment starts; a trigger enforces the request, approval and task lifecycles even against the table owner; `approvals` and `fulfillment_tasks` stay closed to direct writes, and the old "approvals decide" policy (which would have let an approver rewrite the row) is dropped.
 
@@ -85,7 +85,7 @@ Applying to existing data: the migration routes requests already `submitted` (th
 
 **What can still strand a request:** if the only approver is demoted or leaves, nothing reassigns the approval and there is no administrator override; the requester can cancel and resubmit. A reassignment feature is not built.
 
-Not provable in the test engine, so covered by a live-smoke check (written, not yet run): two simultaneous decisions on one approval produce exactly one outcome (`FOR UPDATE` on the request row).
+Not provable in the test engine, so checked live: an approve and a reject fired at once on one approval produced exactly one outcome (`FOR UPDATE` on the request row). That is one run on a dev project, not a load test; the internal routing functions also returned 42501 to a client.
 
 ## Throttling
 
