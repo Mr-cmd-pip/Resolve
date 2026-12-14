@@ -1,6 +1,6 @@
 # Database
 
-Migrations (apply in order; `0001`–`0007` are all applied to the dev Supabase project): `0001_schema.sql` (RLS, numbering), `0002_security_hardening.sql` (fixes below + `saved_views`), `0003_workflows_and_secrets.sql`, `0004_sla_engine.sql`, `0005_security_review.sql` and `0006_service_catalog.sql` and `0007_approvals_fulfilment.sql` (see SECURITY.md). 37 tables in total; diagrams in [ERD.md](ERD.md). Applied migrations are never edited: every fix is a new file.
+Migrations (apply in order; `0001`–`0007` are applied to the dev Supabase project, `0008` once you run `apply-0008.sql`): `0001_schema.sql` (RLS, numbering), `0002_security_hardening.sql` (fixes below + `saved_views`), `0003_workflows_and_secrets.sql`, `0004_sla_engine.sql`, `0005_security_review.sql` and `0006_service_catalog.sql` and `0007_approvals_fulfilment.sql` and `0008_notifications.sql` (see SECURITY.md). 37 tables in total; diagrams in [ERD.md](ERD.md). Applied migrations are never edited: every fix is a new file.
 
 ## Defects found by running 0001 on real PostgreSQL (all fixed in 0002)
 | Severity | Defect |
@@ -24,6 +24,7 @@ All SECURITY DEFINER functions pin `search_path` (tested).
 - The test engine is PGlite, not Supabase: stubbed `auth`/`storage`, single connection. Concurrent numbering is covered only by the live smoke test (10 parallel creates, all unique), not by a load test.
 - Storage policies are tested in the stand-in only; there is no upload UI yet.
 - The catalogue, request submission, approvals and fulfilment tasks are built (0006, 0007); requests move submitted → pending approval → fulfilling → closed (or rejected / cancelled) under a trigger-enforced lifecycle. Asset tables exist but client writes stay revoked until they are rebuilt with org-checking triggers.
+- Notifications are in-app only and written by one definer function, `notify()`, from AFTER triggers (assignment, public replies, resolve/reopen, approvals, request decisions, new tasks) and by the SLA engine. There is no retention: rows are never deleted; no per-user preferences; no email or push. Events from before 0008 produced nothing (no backfill).
 - Each request has exactly one fulfilment task (named after the item, assigned to its group). `service_catalog_items.tasks` (a task template list) is unused and nothing edits it: multi-step fulfilment is not built.
 - A request made before 0007 whose item needs approval but has no possible approver stays `submitted`; the requester can still cancel it.
 - `requested_items.answers` keeps raw answers keyed by field id; `details` is the readable snapshot. Deleting a catalogue item that has requests is blocked by its foreign key: switch it off instead.
@@ -33,7 +34,7 @@ All SECURITY DEFINER functions pin `search_path` (tested).
 ## Applying to a Supabase project (the sequence that was used and verified on the dev project)
 Use a **new empty dev project**, never production data.
 1. Database → Extensions: enable `pg_cron` (before step 2, or SLA breach checks are not scheduled).
-2. SQL editor, one query tab each, in order: `supabase/apply-all.sql` (0001+0002), `apply-0003.sql`, `apply-0004.sql`, `apply-0005.sql`, `apply-0006.sql`, `apply-0007.sql`. The editor warns about "destructive operations" because the migrations drop and recreate policies; that is expected. Don't re-run a file after a partial failure: read the error first.
+2. SQL editor, one query tab each, in order: `supabase/apply-all.sql` (0001+0002), `apply-0003.sql`, `apply-0004.sql`, `apply-0005.sql`, `apply-0006.sql`, `apply-0007.sql`, `apply-0008.sql`. The editor warns about "destructive operations" because the migrations drop and recreate policies; that is expected. Don't re-run a file after a partial failure: read the error first.
 3. Create the demo auth users: `SUPABASE_SERVICE_ROLE_KEY=… DEMO_PASSWORD='…' npx tsx scripts/seed-users.ts` (key and password stay in your terminal; never in a `VITE_` variable).
 4. Run `supabase/seed.sql` once in the SQL editor (it is not idempotent). Then, for the sample catalogue, `supabase/seed-catalog.sql` (safe to repeat; tested twice in a row).
 5. `select jobname, schedule, active from cron.job;` should list `resolve-sla-tick`.

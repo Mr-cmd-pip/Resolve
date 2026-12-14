@@ -71,3 +71,10 @@
 - Found and fixed while testing: a NULL in an authorization check that would have let another organisation's administrator move a task; a column/variable name clash in SQL; reject/cancel dialogs that showed server errors outside the dialog.
 - Not in this phase: notifications (3C), attachments (3D), multi-step fulfilment.
 
+## Phase 3C: notifications (in-app)
+- Migration `0008_notifications.sql` (+ `apply-0008.sql`): `notify()` is the single writer; AFTER triggers notify on assignment, public replies (not work notes), resolve/reopen, approval needed, request decided or closed, and new tasks for a group. Never the actor, never a non-member, text limited to number and event. No backfill.
+- UI: bell with unread count (accessible name carries the count; not a live region), notifications page with mark read / mark all read, links into the ticket or the right Requests tab; refresh every 30 s and on focus. Demo mode mirrors the events, and raises SLA notifications when the demo clock is moved.
+- Tests: 22 new unit/database tests (299 total), 5 new browser scenarios (48), bell and page in the axe scan, 8 new live-smoke checks (skipped until 0008 is applied).
+- Limits: in-app only (no email/push), no retention, no preferences, up to 30 s late, no realtime.
+- Doc fix: the README had said migrations `0001`–`0005` since Phase 3A.
+

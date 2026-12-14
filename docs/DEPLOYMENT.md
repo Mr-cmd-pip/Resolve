@@ -6,12 +6,12 @@ Resolve is a static single-page app (Vite build in `dist/`) that talks to Supaba
 
 | | |
 |---|---|
-| Verified here | Production build; `vercel.json` headers and SPA rewrite served by `scripts/serve-dist.mjs`; the full browser suite (126 tests, 3 browsers) and the live specs against that build under the CSP; no secret key or JWT in the bundle |
+| Verified here | Production build; `vercel.json` headers and SPA rewrite served by `scripts/serve-dist.mjs`; the full browser suite (159 tests, 3 browsers) and the live specs against that build under the CSP; no secret key or JWT in the bundle |
 | **Not done** | An actual deployment. It needs your Vercel account (and a GitHub remote for the dashboard route). Nothing below has been run on Vercel itself. |
 
 ## 1. Prepare Supabase
 
-1. Apply migrations `0001`–`0007` and the seeds as described in the README. For the dev project `0001`–`0006` and `seed-catalog.sql` are applied. `0007` (approvals and fulfilment) is applied too (`pbcopy < supabase/apply-0007.sql`, paste into the SQL editor, run; it also routes existing `submitted` requests) and `scripts/live-smoke.ts` passed all 39 checks. On a fresh project run them in order; the approval checks print SKIP until 0007 exists.
+1. Apply migrations `0001`–`0007` and the seeds as described in the README. For the dev project `0001`–`0006` and `seed-catalog.sql` are applied. `0007` (approvals and fulfilment) is applied too (`pbcopy < supabase/apply-0007.sql`, paste into the SQL editor, run; it also routes existing `submitted` requests) and `scripts/live-smoke.ts` passed all 39 checks. **`0008` (notifications) still has to be run**: `pbcopy < supabase/apply-0008.sql`, paste, run; it adds a function and triggers and changes no data. Its smoke checks print SKIP until then. On a fresh project run them in order; the approval checks print SKIP until 0007 exists.
 2. **Authentication → Sign In / Providers:** turn **off** "Allow new users to sign up" unless you want open registration.
 3. **Authentication → URL Configuration** (after you know the Vercel URL):
    - *Site URL*: `https://YOUR-PROJECT.vercel.app` (or your custom domain)

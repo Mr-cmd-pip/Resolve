@@ -1,5 +1,5 @@
 /**
- * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0005 applied; catalog checks need 0006 + seed-catalog.sql; approval checks need 0007, users + seed.sql loaded).
+ * Exercises the real LiveRepo against YOUR Supabase project as the demo users (needs 0001-0005 applied; catalog checks need 0006 + seed-catalog.sql; approval checks need 0007; notification checks need 0008, users + seed.sql loaded).
  *   DEMO_PASSWORD='...' npx tsx --env-file=.env.local scripts/live-smoke.ts
  * Creates tickets and requests prefixed "SMOKE". Safe on a dev project only.
  */
@@ -117,6 +117,25 @@ else {
     const cx = await emma.submitRequest(lap.id, ans); await emma.cancelRequest(cx.id, 'SMOKE cancel')
     check('requester cancels before approval; approver is no longer asked', (await status(cx.number)) === 'cancelled' && (await find(gwen, cx.number))?.decision === 'withdrawn')
     check('only the requester can cancel', /not available/.test((await rejects(gwen.cancelRequest((await emma.submitRequest(lap.id, ans)).id))) ?? ''))
+    // ---- Phase 3C notifications (needs migration 0008). Skipped, not passed, if it is not applied. ----
+    const approver = (await gwen.notifications()).find((n) => n.kind === 'request.approval' && n.body.startsWith(probe.number))
+    if (!approver) console.log('SKIP  notification checks: apply supabase/apply-0008.sql first')
+    else {
+      check('the approver is notified when a request needs them (number and event only)', approver.body === `${probe.number}: needs your approval` && approver.refId === probe.id)
+      check('the requester is notified of a rejection, without the reason in the text', (await emma.notifications()).some((n) => n.kind === 'request.rejected' && n.body === `${rj.number}: rejected`))
+      const canary = `SMOKE-CANARY-${Date.now()}`; const before = await emma.unreadCount()
+      await ben.addComment(id, `${canary} internal`, true)
+      check('a work note notifies nobody (the requester unread count is unchanged)', (await emma.unreadCount()) === before)
+      await ben.addComment(id, `${canary} public`, false)
+      check('a public reply notifies the requester (and the text is not copied into it)', (await emma.unreadCount()) === before + 1 && !(await emma.notifications()).some((n) => n.body.includes('CANARY')))
+      const rows = (await emma.sb.from('notifications').select('user_id')).data ?? []
+      check('a user can read only their own notifications', rows.length > 0 && rows.every((r: any) => r.user_id === emma.me.id) && (await (await as('zed')).notifications()).length === 0)
+      const forged = await emma.sb.rpc('notify', { p_org: emma.me.orgId, p_user: emma.me.id, p_kind: 'x', p_ref: null, p_body: 'forged' })
+      const rewrite = await emma.sb.from('notifications').update({ body: 'forged' }).eq('user_id', emma.me.id).select('id')
+      check('clients cannot create or rewrite notifications', !!forged.error && !!rewrite.error, `${forged.error?.code} ${rewrite.error?.code}`)
+      const benBefore = await ben.unreadCount(); await emma.markAllRead()
+      check('mark all read clears my count and nobody else\'s', (await emma.unreadCount()) === 0 && (await ben.unreadCount()) === benBefore)
+    }
   }
 }
 console.log(failed ? `\n${failed} FAILED` : '\nAll live checks passed'); process.exit(failed ? 1 : 0)

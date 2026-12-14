@@ -3,7 +3,7 @@ import type { SlaState } from '../domain/sla'
 import { looksLikeSecret, SECRET_MESSAGE } from '../domain/secrets'
 import type { Priority, Status } from '../domain/types'
 import type { FieldDef } from '../domain/catalog'
-import { isStaffRole, SORT_IDS, type ApprovalRow, type ArticleRow, type CatalogItem, type RequestRow, type TaskRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
+import { isStaffRole, SORT_IDS, type ApprovalRow, type ArticleRow, type CatalogItem, type NotificationRow, type RequestRow, type TaskRow, type Dashboard, type Filters, type IncidentRow, type Me, type Repo, type SavedView, type TimelineItem } from './repo'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Embedded selects are not expressible with the generated types (no relationship metadata), so rows are typed locally.
@@ -166,6 +166,13 @@ export function liveRepo(sb0: SupabaseClient<any>, me: Me): Repo {
       return (ok(await q) as any[]).map((r): RequestRow => ({ id: r.id, number: r.number, status: r.status, createdAt: r.created_at, requesterId: r.requester_id, requesterName: one<any>(r.requester)?.full_name ?? '—',
         itemName: one<any>(r.requested_items)?.item_name ?? '', details: one<any>(r.requested_items)?.details ?? [], rejectionReason: r.rejection_reason ?? undefined, cancelReason: r.cancel_reason ?? undefined }))
     },
+    async notifications() {
+      const d = ok(await sb.from('notifications').select('id, kind, body, ref_id, created_at, read_at').eq('org_id', me.orgId).eq('user_id', me.id).order('created_at', { ascending: false }).limit(50)) as any[]
+      return d.map((n): NotificationRow => ({ id: n.id, kind: n.kind, body: n.body, refId: n.ref_id, createdAt: n.created_at, read: !!n.read_at }))
+    },
+    async unreadCount() { const r = await sb.from('notifications').select('id', { count: 'exact', head: true }).eq('org_id', me.orgId).eq('user_id', me.id).is('read_at', null); if (r.error) fail(r.error); return r.count ?? 0 },
+    async markRead(id) { ok(await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id).eq('user_id', me.id).is('read_at', null).select('id')) },
+    async markAllRead() { ok(await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('org_id', me.orgId).eq('user_id', me.id).is('read_at', null).select('id')) },
     async approvals() {
       const d = ok(await sb.from('approvals').select('id, decision, reason, decided_at, service_requests(number, status, created_at, requester:profiles!service_requests_requester_id_fkey(full_name), requested_items(item_name, details))').eq('org_id', me.orgId).eq('approver_id', me.id).limit(200)) as any[]
       return d.map((a): ApprovalRow => { const r = one<any>(a.service_requests); return { id: a.id, decision: a.decision, reason: a.reason ?? undefined, requestNumber: r?.number ?? '', requestStatus: r?.status ?? '', requesterName: one<any>(r?.requester)?.full_name ?? '—',

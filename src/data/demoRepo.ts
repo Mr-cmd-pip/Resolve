@@ -66,6 +66,10 @@ export function demoRepo(userId: string): Repo {
     catalog: async () => S.itemsFor(u).map((i) => ({ id: i.id, name: i.name, description: i.description, category: i.category, requiresApproval: i.requiresApproval, active: i.active, fulfillmentGroupId: i.groupId, fields: [...i.fields].sort((a, b) => a.position - b.position) })),
     submitRequest: (itemId, answers) => wrap(() => { const r = S.submitRequest(u, itemId, answers); return { id: r.id, number: r.number } }),
     requests: async (all) => S.requestsFor(u, all).map((r) => ({ id: r.id, number: r.number, status: r.status, createdAt: r.at, requesterId: r.requester, requesterName: S.userName(r.requester), itemName: r.itemName, details: r.details, rejectionReason: r.rejectionReason, cancelReason: r.cancelReason })),
+    notifications: async () => S.notificationsFor(u).slice(0, 50).map((n) => ({ id: n.id, kind: n.kind, body: n.body, refId: n.ref, createdAt: n.at, read: n.read })),
+    unreadCount: async () => S.notificationsFor(u).filter((n) => !n.read).length,
+    markRead: (id) => wrap(() => S.markRead(u, id)),
+    markAllRead: () => wrap(() => S.markAllRead(u)),
     approvals: async () => S.approvalsFor(u).map((a) => { const r = S.snapshotDB().requests.find((x) => x.id === a.request)!; return { id: a.id, decision: a.decision, reason: a.reason, requestNumber: r.number, requestStatus: r.status, requesterName: S.userName(r.requester), itemName: r.itemName, createdAt: a.at, details: r.details } })
       .sort((x, y) => (x.decision === 'pending' ? 0 : 1) - (y.decision === 'pending' ? 0 : 1) || y.createdAt.localeCompare(x.createdAt)),
     decideApproval: (id, d, reason) => wrap(() => S.decideApproval(u, id, d, reason)),

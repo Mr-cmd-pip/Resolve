@@ -27,6 +27,7 @@ Definer functions run with their owner's rights, so each has `search_path = publ
 | `auth_role`, `is_staff`, `in_group`, `can_see_profile` | RLS helpers; avoid policy recursion | yes (needed by policies) |
 | `reopen_incident` | Reopen within 7 days, checks caller | yes (RPC) |
 | `submit_request` | The only way to create a service request: validates answers, assigns the number, throttles, routes to approval or fulfilment | yes (RPC, signed-in only; `anon` revoked) |
+| `notify` and the five `notify_*` triggers | The only writer of notifications (clients can only read their own and set `read_at`). Skips the actor and non-members. | no |
 | `decide_approval`, `set_task_status`, `cancel_request` | The only ways to decide, work or cancel a request. Each locks the request row, re-checks the caller's authority and returns one uniform "not available" for strangers | yes (RPCs, signed-in only) |
 | `safe_uuid`, `sla_valid_*`, `valid_transition` | Pure helpers used by policies/constraints (not definers) | yes |
 | `set_incident_defaults`, `apply_workflows`, `log_creation`, `check_incident_assignee`, `throttle`, `audit_change`, `check_group_member`, `handle_new_user`, `article_*`, `sla_on_*`, `reject_secrets`, `lock_incident_dates` | Triggers | no (trigger firing does not need EXECUTE) |
@@ -86,6 +87,12 @@ Applying to existing data: the migration routes requests already `submitted` (th
 **What can still strand a request:** if the only approver is demoted or leaves, nothing reassigns the approval and there is no administrator override; the requester can cancel and resubmit. A reassignment feature is not built.
 
 Not provable in the test engine, so checked live: an approve and a reject fired at once on one approval produced exactly one outcome (`FOR UPDATE` on the request row). That is one run on a dev project, not a load test; the internal routing functions also returned 42501 to a client.
+
+## Phase 3C review: notifications (migration 0008)
+
+Tests first (`supabase/tests/notifications.test.ts`, 19 checks); baseline on 0007: 14 fail. Rules, each tested: a notification is never sent to the person who caused it; never to a non-member of the organisation; **internal work notes notify nobody** (so a requester can never learn that one exists); the text is the ticket or request number plus the event, **never a comment, reason or description**, so a notification can neither leak internal content nor echo a credential someone typed; clients can read only their own rows and set `read_at` (they cannot insert, rewrite or delete); and the invariant that **every notification's target is readable by its recipient under RLS**, which would catch any "notified about something you cannot open" leak.
+
+Honest notes. (1) The tests found no security defect in this migration; their value is the invariant and the negative cases. (2) `seed.sql` fires the new triggers when it runs after the migrations (as the test database does), so the notification test clears the table first; the live project was seeded before 0008, so it has none. (3) Volume is bounded by existing limits: public comments are throttled to 60 per 10 minutes, requests to 30 per hour, and a new task notifies only its group's staff. (4) There is **no retention**: notifications are never deleted. (5) Delivery is in-app only and polled every 30 seconds; a new notification can appear up to 30 seconds late. (6) There are no per-user preferences. (7) A caller replying on an unassigned ticket notifies nobody, because nobody is responsible yet.
 
 ## Throttling
 

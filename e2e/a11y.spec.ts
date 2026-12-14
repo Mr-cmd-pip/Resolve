@@ -23,6 +23,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await signInDemo(page, 'Emma Larsen'); await scan(page, 'my tickets')
       await nav(page, 'Report issue').click(); await scan(page, 'report issue')
       await nav(page, 'Knowledge').click(); await scan(page, 'knowledge')
+      await page.getByRole('button', { name: /^Notifications/ }).click(); await scan(page, 'notifications (empty)')
       await nav(page, 'Catalog').click(); await scan(page, 'catalog')
       await page.getByRole('button', { name: /Request.*New laptop/ }).click(); await scan(page, 'request form dialog')
       await page.getByRole('button', { name: 'Submit request' }).click(); await scan(page, 'request form with error')
@@ -31,6 +32,7 @@ for (const scheme of ['light', 'dark'] as const) {
     })
     test('staff screens', async ({ page }) => {
       await signInDemo(page, 'Alex Admin'); await scan(page, 'dashboard')
+      await page.getByRole('button', { name: /^Notifications/ }).click(); await scan(page, 'notifications')
       await nav(page, 'Catalog').click(); await page.getByRole('button', { name: /Manage catalog/ }).click(); await scan(page, 'manage catalog')
       await page.getByRole('button', { name: /Edit.*New laptop/ }).click(); await scan(page, 'item editor dialog'); await page.keyboard.press('Escape')
       await nav(page, 'Requests').click(); await page.getByRole('button', { name: 'Approvals' }).click(); await scan(page, 'approvals'); await page.getByRole('button', { name: 'Tasks', exact: true }).click(); await scan(page, 'tasks')

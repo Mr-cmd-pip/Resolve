@@ -90,10 +90,10 @@ const BADGE: Record<string, string> = {
 const LABEL: Record<string, string> = { pending_approval: 'waiting for approval', fulfilling: 'being fulfilled', submitted: 'submitted' }
 
 /** The requests workspace: everyone has their requests; staff also get the approvals assigned to them and their groups' tasks. */
-export function Requests() {
+export function Requests({ initial }: { initial?: 'requests' | 'approvals' | 'tasks' }) {
   const repo = useRepo()
   const staff = isStaffRole(repo.me.role)
-  const [tab, setTab] = useState<'requests' | 'approvals' | 'tasks'>('requests')
+  const [tab, setTab] = useState<'requests' | 'approvals' | 'tasks'>(initial ?? 'requests')
   const pending = useQuery({ queryKey: ['approvals'], queryFn: () => repo.approvals(), enabled: staff })
   const waiting = (pending.data ?? []).filter((a) => a.decision === 'pending').length
   const tabs = [['requests', 'Requests'], ...(staff ? [['approvals', waiting ? `Approvals (${waiting})` : 'Approvals'], ['tasks', 'Tasks']] : [])] as [typeof tab, string][]

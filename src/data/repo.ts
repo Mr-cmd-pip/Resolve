@@ -25,6 +25,7 @@ export type FieldInput = Omit<FieldDef, 'id'> & { id?: string }
 export type RequestRow = { id: string; number: string; status: string; createdAt: string; requesterId: string; requesterName: string; itemName: string; details: RequestDetail[]; rejectionReason?: string; cancelReason?: string }
 export type ApprovalRow = { id: string; decision: 'pending' | 'approved' | 'rejected' | 'withdrawn'; reason?: string; requestNumber: string; requestStatus: string; requesterName: string; itemName: string; createdAt: string; details: RequestDetail[] }
 export type TaskRow = { id: string; title: string; status: 'open' | 'in_progress' | 'done'; groupName: string; requestNumber: string; requestStatus: string; requesterName: string; details: RequestDetail[] }
+export type NotificationRow = { id: string; kind: string; body: string; refId: string | null; createdAt: string; read: boolean }
 export const SORT_IDS = ['number', 'priority', 'status', 'createdAt'] as const
 export type SortId = (typeof SORT_IDS)[number]
 export type Sort = { id: SortId; desc: boolean }
@@ -75,6 +76,11 @@ export interface Repo {
   saveItem(v: ItemInput): Promise<string>
   saveField(itemId: string, v: FieldInput): Promise<void>
   deleteField(id: string): Promise<void>
+  /** In-app only (no email or push): my newest 50, and how many are unread. Both refresh on a timer; there is no realtime channel. */
+  notifications(): Promise<NotificationRow[]>
+  unreadCount(): Promise<number>
+  markRead(id: string): Promise<void>
+  markAllRead(): Promise<void>
   /** Demo only: moving the clock never exists for live data. */
   advanceClock?(hours: number): void
 }

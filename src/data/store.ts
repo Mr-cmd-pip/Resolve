@@ -28,9 +28,10 @@ export type History = { incident: string; from: Status | null; to: Status; actor
 export type Article = { id: string; org: string; title: string; body: string; category: string; status: 'draft' | 'review' | 'published' | 'retired'; helpful: number; views: number }
 export type Item = { id: string; org: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; groupId: string | null; fields: FieldDef[] }
 export type Req = { id: string; org: string; number: string; requester: string; status: string; at: string; itemId: string; itemName: string; details: RequestDetail[]; rejectionReason?: string; cancelReason?: string }
+export type Note = { id: string; org: string; user: string; kind: string; ref: string | null; body: string; at: string; read: boolean }
 export type Appr = { id: string; request: string; org: string; approver: string; decision: 'pending' | 'approved' | 'rejected' | 'withdrawn'; reason?: string; at: string }
 export type Task = { id: string; request: string; org: string; title: string; groupId: string | null; status: TaskStatus }
-type DB = { approvals: Appr[]; tasks: Task[]; items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
+type DB = { notifications: Note[]; approvals: Appr[]; tasks: Task[]; items: Item[]; requests: Req[]; now: string; users: User[]; groups: Group[]; incidents: Incident[]; comments: Comment[]; history: History[]; articles: Article[]; seq: Record<string, number>; executed: string[]; audit: { at: string; actor: string; text: string }[] }
 
 export const CATEGORIES = ['Network', 'Hardware', 'Software', 'Email', 'Access', 'Security']
 export const RULES: WfRule[] = [
@@ -71,7 +72,7 @@ function seed(): DB {
   ]
   const history: History[] = incidents.map((i) => ({ incident: i.id, from: null, to: 'new', actor: i.caller, at: i.createdAt }))
   return {
-    approvals: [], tasks: [], items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
+    notifications: [], approvals: [], tasks: [], items: seedItems(ORG), requests: [], now: '2026-12-14T03:00:00.000Z', users, groups, incidents, history, seq: { [ORG]: 8 }, executed: [], audit: [],
     comments: [
       { id: 'c1', incident: 'inc-1', author: 'ben', body: 'Seeing packet loss on the gateway. Can you tell me which VPN client version you run?', at: t(28), internal: false },
       { id: 'c2', incident: 'inc-1', author: 'ben', body: 'Gateway firmware is two versions behind; schedule an upgrade window.', at: t(27), internal: true },
@@ -87,16 +88,38 @@ function seed(): DB {
 }
 
 const KEY = 'resolve-demo-v1'
-let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; d.approvals ??= []; d.tasks ??= []; return d } } catch { /* fall through */ } return seed() })()
+let db: DB = (() => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); d.items ??= seedItems(ORG); d.requests ??= []; d.approvals ??= []; d.tasks ??= []; d.notifications ??= []; return d } } catch { /* fall through */ } return seed() })()
 const subs = new Set<() => void>()
 let snap = { db }
 const commit = () => { snap = { db: { ...db } }; try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* quota */ } subs.forEach((f) => f()) }
 export const useDB = () => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => snap).db
 export const resetDemo = () => { db = seed(); commit() }
-export const advanceClock = (hours: number) => { db.now = new Date(Date.parse(db.now) + hours * 3600_000).toISOString(); commit() }
+export const advanceClock = (hours: number) => { db.now = new Date(Date.parse(db.now) + hours * 3600_000).toISOString(); scanSla(); commit() }
+/** Demo stand-in for the database's per-minute scheduler: when the demo clock moves, tell people once about tickets at risk or breached. */
+function scanSla() {
+  const sent = (user: string, kind: string, ref: string, body: string) => db.notifications.some((n) => n.user === user && n.kind === kind && n.ref === ref && n.body === body)
+  for (const i of db.incidents) {
+    if (!['new', 'assigned', 'in_progress', 'on_hold'].includes(i.status)) continue
+    for (const k of ['response', 'resolution'] as const) {
+      const s = slaFor(i, k); if (!s || s.stopped) continue
+      const managers = db.users.filter((x) => x.org === i.org && (x.role === 'admin' || (x.role === 'group_manager' && i.groupId !== null && x.groups.includes(i.groupId)))).map((x) => x.id)
+      const to = s.breached ? [i.assignee, ...managers] : s.pctUsed >= 0.75 ? [i.assignee] : []
+      const kind = s.breached ? 'sla_breach' : 'sla_warn', body = `${i.number}: ${k} SLA ${s.breached ? 'breached' : 'is at risk'}`
+      for (const u of new Set(to)) if (u && !sent(u, kind, i.id, body)) notify(null, i.org, u, kind, i.id, body)
+    }
+  }
+}
 const nowIso = () => db.now
 const audit = (actor: string, text: string) => db.audit.unshift({ at: nowIso(), actor, text })
 const byId = (id: string) => db.incidents.find((i) => i.id === id)!
+// ---- Notifications (mirrors migration 0008: notify() and its triggers). In-app only. Bodies carry the number and the event, never user-written text. ----
+const notify = (actor: string | null, org: string, to: string | null, kind: string, ref: string, body: string) => {
+  if (!to || to === actor || !db.users.some((x) => x.id === to && x.org === org)) return // never the actor, never a non-member
+  db.notifications.unshift({ id: `n-${db.notifications.length + 1}-${Date.parse(nowIso())}`, org, user: to, kind, ref, body, at: nowIso(), read: false })
+}
+export const notificationsFor = (u: User) => db.notifications.filter((n) => n.user === u.id && n.org === u.org)
+export function markRead(u: User, id: string) { const n = db.notifications.find((x) => x.id === id && x.user === u.id); if (n && !n.read) { n.read = true; commit() } }
+export function markAllRead(u: User) { for (const n of db.notifications) if (n.user === u.id && !n.read) n.read = true; commit() }
 
 // ---- Visibility (mirrors RLS) ----
 export const canSee = (u: User, i: Incident) =>
@@ -137,11 +160,12 @@ export function updateIncident(u: User, id: string, c: Change) {
   if (!canSee(u, i) || !isStaff(u)) throw new Error('Not authorized')
   if (i.version !== c.expectedVersion) throw new Error('This incident was changed by someone else. Reload to see the latest.')
   if (c.groupId !== undefined) { i.groupId = c.groupId; i.assignee = null; audit(u.id, `${i.number} reassigned to ${db.groups.find((g) => g.id === c.groupId)?.name ?? 'none'}`) }
-  if (c.assignee !== undefined) { i.assignee = c.assignee; audit(u.id, `${i.number} assignee → ${c.assignee}`) }
+  if (c.assignee !== undefined) { const was = i.assignee; i.assignee = c.assignee; audit(u.id, `${i.number} assignee → ${c.assignee}`); if (c.assignee !== was) notify(u.id, i.org, c.assignee, 'incident.assigned', i.id, `${i.number}: assigned to you`) }
   if (c.to) {
     const errs = validateTransition({ from: i.status, to: c.to, assignmentGroupId: i.groupId, holdReason: c.holdReason, resolutionCode: c.resolutionCode, resolutionNotes: c.resolutionNotes, cancelReason: c.cancelReason, now: new Date(nowIso()), resolvedAt: i.resolvedAt ? new Date(i.resolvedAt) : null })
     if (errs.length) throw new Error(errs.join('. '))
     move(i, c.to, u.id, { holdReason: c.holdReason, resolutionCode: c.resolutionCode, resolutionNotes: c.resolutionNotes ?? c.cancelReason }, true)
+    if (c.to === 'resolved') notify(u.id, i.org, i.caller, 'incident.resolved', i.id, `${i.number}: resolved`)
   } else i.version++
   commit()
 }
@@ -154,14 +178,16 @@ export function addComment(u: User, id: string, body: string, internal: boolean)
   if (!canSee(u, i)) throw new Error('Not authorized')
   if (internal && !isStaff(u)) throw new Error('Only staff may add work notes')
   if (!body.trim()) throw new Error('Comment is empty')
-  db.comments.push({ id: crypto.randomUUID(), incident: id, author: u.id, body: body.trim(), at: nowIso(), internal }); commit()
+  db.comments.push({ id: crypto.randomUUID(), incident: id, author: u.id, body: body.trim(), at: nowIso(), internal })
+  if (!internal) { if (u.id === i.caller) notify(u.id, i.org, i.assignee, 'incident.comment', i.id, `${i.number}: new reply from the requester`); else notify(u.id, i.org, i.caller, 'incident.comment', i.id, `${i.number}: new reply`) } // work notes notify nobody
+  commit()
 }
 export function reopen(u: User, id: string) {
   const i = byId(id)
   if (i.caller !== u.id) throw new Error('Not authorized')
   const errs = validateTransition({ from: i.status, to: 'in_progress', now: new Date(nowIso()), resolvedAt: i.resolvedAt ? new Date(i.resolvedAt) : null })
   if (i.status !== 'resolved' || errs.length) throw new Error(errs[0] ?? 'Only resolved incidents can be reopened')
-  move(i, 'in_progress', u.id, {}); 
+  move(i, 'in_progress', u.id, {}, true); notify(u.id, i.org, i.assignee, 'incident.reopened', i.id, `${i.number}: reopened by the requester`); commit()
 }
 export function rate(u: User, id: string, rating: number) {
   const i = byId(id)
@@ -193,7 +219,11 @@ export const requestsFor = (u: User, all: boolean) => db.requests.filter((r) => 
 const people = (org: string) => db.users.filter((x) => x.org === org).map((x) => ({ id: x.id, role: x.role, groups: x.groups }))
 const SECRET_RE = /(password|passwd|api[_ -]?key|secret|token)\s*[:=]/i
 const cleanReason = (v?: string) => { const r = (v ?? '').trim() || undefined; if (r && (r.length > 500 || SECRET_RE.test(r))) throw new Error('Reason is too long or contains a credential'); return r }
-const openFulfilment = (r: Req) => { const it = db.items.find((i) => i.id === r.itemId)!; db.tasks.push({ id: `task-${r.id}`, request: r.id, org: r.org, title: it.name, groupId: it.groupId, status: 'open' }); r.status = 'fulfilling' }
+const openFulfilment = (r: Req, actor: string) => {
+  const it = db.items.find((i) => i.id === r.itemId)!
+  db.tasks.push({ id: `task-${r.id}`, request: r.id, org: r.org, title: it.name, groupId: it.groupId, status: 'open' }); r.status = 'fulfilling'
+  for (const x of db.users) if (it.groupId && x.org === r.org && x.groups.includes(it.groupId) && (x.role === 'agent' || x.role === 'group_manager' || x.role === 'admin')) notify(actor, r.org, x.id, 'task.assigned', r.id, `${r.number}: new task for your group`)
+}
 export function submitRequest(u: User, itemId: string, answers: Record<string, unknown>) {
   const it = db.items.find((i) => i.id === itemId)
   if (!it || !it.active || it.org !== u.org) throw new Error('That service is not available')
@@ -205,8 +235,8 @@ export function submitRequest(u: User, itemId: string, answers: Record<string, u
   const n = (db.seq[`req:${u.org}`] ?? 0) + 1; db.seq[`req:${u.org}`] = n
   const r: Req = { id: `req-${u.org}-${n}`, org: u.org, number: `REQ${String(n).padStart(7, '0')}`, requester: u.id, status: 'submitted', at: nowIso(), itemId: it.id, itemName: it.name, details: snapshot(it.fields, answers) }
   db.requests.unshift(r)
-  if (it.requiresApproval) { r.status = 'pending_approval'; for (const a of approvers) db.approvals.push({ id: `appr-${r.id}-${a}`, request: r.id, org: u.org, approver: a, decision: 'pending', at: nowIso() }) }
-  else openFulfilment(r)
+  if (it.requiresApproval) { r.status = 'pending_approval'; for (const a of approvers) { db.approvals.push({ id: `appr-${r.id}-${a}`, request: r.id, org: u.org, approver: a, decision: 'pending', at: nowIso() }); notify(u.id, u.org, a, 'request.approval', r.id, `${r.number}: needs your approval`) } }
+  else openFulfilment(r, u.id)
   audit(u.id, `${r.number} submitted (${it.name})`); commit(); return r
 }
 export const approvalsFor = (u: User) => db.approvals.filter((a) => a.approver === u.id && a.org === u.org)
@@ -219,7 +249,7 @@ export function decideApproval(u: User, id: string, decision: 'approved' | 'reje
   const why = cleanReason(reason); if (decision === 'rejected' && !why) throw new Error('A reason is required to reject a request')
   a.decision = decision; a.reason = why
   for (const o of db.approvals) if (o.request === r.id && o.id !== a.id && o.decision === 'pending') o.decision = 'withdrawn'
-  if (decision === 'approved') openFulfilment(r); else { r.status = 'rejected'; r.rejectionReason = why }
+  if (decision === 'approved') { openFulfilment(r, u.id); notify(u.id, r.org, r.requester, 'request.approved', r.id, `${r.number}: approved`) } else { r.status = 'rejected'; r.rejectionReason = why; notify(u.id, r.org, r.requester, 'request.rejected', r.id, `${r.number}: rejected`) }
   audit(u.id, `${r.number} ${decision}`); commit()
 }
 export const tasksFor = (u: User) => db.tasks.filter((t) => t.org === u.org && (u.role === 'admin' || (isStaff(u) && t.groupId !== null && u.groups.includes(t.groupId))))
@@ -230,7 +260,7 @@ export function setTaskStatus(u: User, id: string, status: TaskStatus) {
   if (r.status !== 'fulfilling') throw new Error('This request is no longer being fulfilled')
   if (!canTaskTransition(t.status, status)) throw new Error(`A ${t.status} task cannot become ${status}`)
   t.status = status
-  if (db.tasks.filter((x) => x.request === r.id).every((x) => x.status === 'done') && canRequestTransition(r.status, 'closed')) r.status = 'closed'
+  if (db.tasks.filter((x) => x.request === r.id).every((x) => x.status === 'done') && canRequestTransition(r.status, 'closed')) { r.status = 'closed'; notify(u.id, r.org, r.requester, 'request.closed', r.id, `${r.number}: completed`) }
   audit(u.id, `${r.number} task ${status}`); commit()
 }
 export function cancelRequest(u: User, id: string, reason?: string) {

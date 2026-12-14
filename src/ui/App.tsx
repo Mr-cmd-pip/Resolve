@@ -13,9 +13,10 @@ import { NewIncident } from './NewIncident'
 import { Knowledge } from './Knowledge'
 import { ConfirmModal } from './Dialog'
 import { Catalog, CatalogAdmin, Requests } from './Catalog'
+import { Bell_, Notifications } from './Notifications'
 
-type Route = { page: 'dash' | 'new' | 'kb' | 'mine' | 'catalog' | 'requests' | 'catalog-admin' } | { page: 'queue'; filters?: Filters } | { page: 'detail'; id: string }
-const TITLES = { dash: 'Service desk', queue: 'Incidents', new: 'Report an issue', kb: 'Knowledge base', mine: 'My tickets', detail: 'Ticket', catalog: 'Service catalog', requests: 'Requests', 'catalog-admin': 'Manage catalog' }
+type Route = { page: 'dash' | 'new' | 'kb' | 'mine' | 'catalog' | 'catalog-admin' | 'notifications' } | { page: 'requests'; tab?: 'requests' | 'approvals' | 'tasks' } | { page: 'queue'; filters?: Filters } | { page: 'detail'; id: string }
+const TITLES = { dash: 'Service desk', queue: 'Incidents', new: 'Report an issue', kb: 'Knowledge base', mine: 'My tickets', detail: 'Ticket', catalog: 'Service catalog', requests: 'Requests', 'catalog-admin': 'Manage catalog', notifications: 'Notifications' }
 
 /** The signed-in application; backend-agnostic (demo or live repo). */
 export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }) {
@@ -67,6 +68,7 @@ export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }
               )}
             </div>
             <div className="ml-auto flex items-center gap-3 text-sm">
+              <Bell_ open={() => go({ page: 'notifications' })} />
               {repo.advanceClock && staff && <button className="btn-ghost" title="Demo only: move the demo clock forward" onClick={() => { repo.advanceClock!(4); void qc.invalidateQueries() }}><Timer size={14} />+4h</button>}
               <span className="hidden text-right leading-tight sm:block"><b>{repo.me.name}</b><br /><span className="text-xs text-slate-600 dark:text-slate-400">{repo.me.role.replace('_', ' ')}</span></span>
             </div>
@@ -77,7 +79,8 @@ export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }
             {route.page === 'new' && <NewIncident done={(id) => go({ page: 'detail', id })} />}
             {route.page === 'kb' && <Knowledge />}
             {route.page === 'catalog' && <Catalog manage={() => go({ page: 'catalog-admin' })} seeRequests={() => go({ page: 'requests' })} />}
-            {route.page === 'requests' && <Requests />}
+            {route.page === 'requests' && <Requests key={route.tab ?? 'requests'} initial={route.tab} />}
+            {route.page === 'notifications' && <Notifications openIncident={(id) => go({ page: 'detail', id })} openRequests={(tab) => go({ page: 'requests', tab })} />}
             {route.page === 'catalog-admin' && <CatalogAdmin back={() => go({ page: 'catalog' })} />}
             {route.page === 'detail' && <Detail id={route.id} back={() => go({ page: staff ? 'queue' : 'mine' })} />}
           </main>
