@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Paperclip } from 'lucide-react'
 import { useRef } from 'react'
 import { useAct } from './hooks'
 import { useRepo } from '../data/repo'
@@ -21,7 +20,7 @@ export function Attachments({ incidentId, open }: { incidentId: string; open: bo
   const rows = q.data ?? []
   return (
     <section className="card p-4" aria-label="Attachments">
-      <h2 className="mb-2 flex items-center gap-1 text-sm font-semibold"><Paperclip size={14} aria-hidden />Attachments</h2>
+      <h2 className="mb-2 text-sm font-semibold">Attachments</h2>
       {rows.length === 0 ? <p className="text-sm text-slate-600 dark:text-slate-400">No files.</p> : (
         <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-800">{rows.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-2 py-1.5">
@@ -32,7 +31,7 @@ export function Attachments({ incidentId, open }: { incidentId: string; open: bo
       {open && (
         <div className="mt-3">
           <label className="label" htmlFor="attach">Attach a file</label>
-          <input id="attach" ref={input} type="file" className="input" accept={ATTACH_MIMES.join(',')} disabled={busy} onChange={(e) => void upload(e.target.files?.[0])} />
+          <input id="attach" ref={input} type="file" className="input file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1 file:text-sm file:font-medium file:text-slate-900 dark:file:bg-slate-800 dark:file:text-slate-100" accept={ATTACH_MIMES.join(',')} disabled={busy} onChange={(e) => void upload(e.target.files?.[0])} />
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">PNG, JPEG, PDF or plain text, up to {MAX_BYTES / 1048576} MB. Everyone who can see this ticket, including the requester, can download it. Do not attach passwords or keys; file contents are not scanned.</p>
         </div>)}
     </section>

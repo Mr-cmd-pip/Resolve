@@ -2,14 +2,14 @@ import { useMemo, useState } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type Announcements, type DragEndEvent, type DragStartEvent, type KeyboardCoordinateGetter } from '@dnd-kit/core'
 import { GripVertical } from 'lucide-react'
 import { clsx } from 'clsx'
-import { PriorityBadge, SlaChip } from './bits'
+import { PriorityBadge, SlaChip, statusLabel } from './bits'
 import { Modal } from './Dialog'
 import { useAct } from './hooks'
 import { BOARD_COLUMNS, dropTargets, needsFor, type Need } from '../domain/board'
 import { useRepo, type Change, type IncidentRow } from '../data/repo'
 import type { Status } from '../domain/types'
 
-const label = (s: string) => s.replace('_', ' ')
+const label = (s: string) => statusLabel(s as Status)
 
 /** Arrow keys jump to the next *allowed* column (disabled columns are skipped) instead of the default 25px nudge. */
 const columnJump: KeyboardCoordinateGetter = (event, { context: { active, droppableRects, droppableContainers, collisionRect } }) => {
@@ -101,7 +101,7 @@ function Card({ row, open, onMove }: { row: IncidentRow; open: (id: string) => v
           <span className="line-clamp-2">{row.short}</span>
         </button>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-600 dark:text-slate-400"><span>{row.assigneeName}</span>{row.res && <SlaChip label="Res" sla={row.res} />}</div>
+      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-600 dark:text-slate-400"><span>{row.assigneeName}</span>{row.res && <SlaChip label="Resolution" sla={row.res} />}</div>
       {targets.length > 0 && (
         <label className="mt-2 block text-xs text-slate-600 dark:text-slate-400">
           <select className="input py-1 text-xs" value="" aria-label={`Move ${row.number} to`} onChange={(e) => { if (e.target.value) onMove(row, e.target.value as Status) }}>
@@ -121,7 +121,7 @@ function TransitionDialog({ row, to, groups, busy, error, onSubmit, onClose }: {
     <Modal title={`Move ${row.number} to ${label(to)}`} onClose={onClose}>
       <form className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); onSubmit({ ...(has('group') && { groupId: v.groupId }), ...(has('holdReason') && { holdReason: v.holdReason }), ...(has('resolution') && { resolutionCode: v.resolutionCode, resolutionNotes: v.resolutionNotes }) }) }}>
         <p className="text-slate-600 dark:text-slate-400">{row.short}</p>
-        {has('group') && <div><label className="label" htmlFor="b-grp">Assignment group *</label>
+        {has('group') && <div><label className="label" htmlFor="b-grp">Group *</label>
           <select id="b-grp" required autoFocus className="input" value={v.groupId} onChange={(e) => setV({ ...v, groupId: e.target.value })}><option value="">Choose…</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>}
         {has('holdReason') && <div><label className="label" htmlFor="b-hold">Hold reason *</label><input id="b-hold" required autoFocus className="input" value={v.holdReason} onChange={(e) => setV({ ...v, holdReason: e.target.value })} /></div>}
         {has('resolution') && <>

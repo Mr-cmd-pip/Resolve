@@ -14,6 +14,7 @@ const STATUS: Record<Status, [string, string, typeof Circle]> = {
   cancelled: ['Cancelled', 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400', CircleX],
 }
 // Icon + text, never color alone.
+export const statusLabel = (s: Status) => STATUS[s][0]
 export const StatusBadge = ({ s }: { s: Status }) => {
   const [label, cls, Icon] = STATUS[s]
   return <span className={clsx('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', cls)}><Icon size={12} aria-hidden />{label}</span>

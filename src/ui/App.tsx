@@ -80,8 +80,7 @@ export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }
           </header>
           <main id="main" ref={main} tabIndex={-1} className="mx-auto max-w-7xl p-4 outline-none">
             {route.page === 'dash' && <Dashboard people={() => go({ page: 'people' })} assets={() => go({ page: 'assets' })} reports={() => go({ page: 'reports' })} open={(id) => go({ page: 'detail', id })} drill={(filters) => go({ page: 'queue', filters })} />}
-            {route.page === 'mine' && !staff && <div className="mb-2 flex justify-end"><button className="btn-ghost" onClick={() => go({ page: 'assets' })}>My assets</button></div>}
-            {(route.page === 'queue' || route.page === 'mine') && <Queue key={route.page === 'queue' ? JSON.stringify(route.filters ?? {}) : 'mine'} initial={route.page === 'queue' ? route.filters : undefined} open={(id) => go({ page: 'detail', id })} mine={route.page === 'mine'} onNew={() => go({ page: 'new' })} />}
+            {(route.page === 'queue' || route.page === 'mine') && <Queue key={route.page === 'queue' ? JSON.stringify(route.filters ?? {}) : 'mine'} initial={route.page === 'queue' ? route.filters : undefined} open={(id) => go({ page: 'detail', id })} mine={route.page === 'mine'} onNew={() => go({ page: 'new' })} onAssets={!staff ? () => go({ page: 'assets' }) : undefined} />}
             {route.page === 'new' && <NewIncident done={(id) => go({ page: 'detail', id })} />}
             {route.page === 'kb' && <Knowledge />}
             {route.page === 'catalog' && <Catalog manage={() => go({ page: 'catalog-admin' })} seeRequests={() => go({ page: 'requests' })} />}

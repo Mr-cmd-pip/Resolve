@@ -75,10 +75,10 @@ export function Detail({ id, back }: { id: string; back: () => void }) {
             </section>
             {staff && !['closed', 'cancelled'].includes(i.status) && (
               <section className="card space-y-3 p-4 text-sm" aria-label="Actions">
-                <div><label className="label" htmlFor="grp">Assignment group</label>
+                <div><label className="label" htmlFor="grp">Group</label>
                   <select id="grp" className="input" disabled={busy} value={i.groupId ?? ''} onChange={(e) => void run(() => repo.updateIncident(i.id, { groupId: e.target.value || null, expectedVersion: i.version }))}>
                     <option value="">None</option>{groups.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>
-                <div><label className="label" htmlFor="asg">Assigned to</label>
+                <div><label className="label" htmlFor="asg">Assignee</label>
                   <select id="asg" className="input" disabled={busy} value={i.assigneeId ?? ''} onChange={(e) => void run(() => repo.updateIncident(i.id, { assignee: e.target.value || null, expectedVersion: i.version }))}>
                     <option value="">Unassigned</option>{d.members.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
                 <div><label className="label" htmlFor="pri">Priority (override needs a reason)</label>

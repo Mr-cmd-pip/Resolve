@@ -18,7 +18,7 @@ export function NewIncident({ done }: { done: (id: string) => void }) {
   const lv = (k: 'impact' | 'urgency') => (
     <select id={k} className="input" value={v[k]} onChange={(e) => setV({ ...v, [k]: +e.target.value as Level })}><option value={1}>High</option><option value={2}>Medium</option><option value={3}>Low</option></select>)
   return (
-    <form className="card mx-auto max-w-2xl space-y-3 p-4" onSubmit={async (e) => { e.preventDefault(); let id = ''; if (await run(async () => { id = await repo.createIncident(v) })) done(id) }}>
+    <form className="card max-w-2xl space-y-3 p-4" onSubmit={async (e) => { e.preventDefault(); let id = ''; if (await run(async () => { id = await repo.createIncident(v) })) done(id) }}>
       <h1 className="text-xl font-semibold">Report an issue</h1>
       <div><label className="label" htmlFor="s">What is wrong? *</label><input id="s" required maxLength={160} className="input" value={v.short} onChange={(e) => setV({ ...v, short: e.target.value })} /></div>
       {hints.length > 0 && <div role="status" className="rounded-md bg-blue-50 p-2 text-sm dark:bg-blue-950">Try these first: {hints.map((a) => <b key={a.id} className="mr-2">{a.title}</b>)}</div>}
@@ -30,7 +30,7 @@ export function NewIncident({ done }: { done: (id: string) => void }) {
         <div><label className="label" htmlFor="urgency">Urgency</label>{lv('urgency')}</div>
       </div>
       {(secret || err) && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{secret ? SECRET_MESSAGE : err}</p>}
-      <button className="btn" disabled={busy || secret}>{busy ? 'Submitting…' : 'Submit'}</button>
+      <button className="btn" disabled={busy || secret}>{busy ? 'Reporting…' : 'Report an issue'}</button>
     </form>
   )
 }

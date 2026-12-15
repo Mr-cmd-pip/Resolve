@@ -15,9 +15,9 @@ test.describe('Kanban board', () => {
   test('21 only lifecycle-valid columns are offered; the move list never offers an invalid state', async ({ page }) => {
     await board(page)
     const opts = await page.getByLabel(`Move ${INC(5)} to`).locator('option').allTextContents() // INC5 is "new"
-    expect(opts).toEqual(['Move to…', 'assigned', 'in progress'])
+    expect(opts).toEqual(['Move to…', 'Assigned', 'In progress'])
     const resolvedOpts = await page.getByLabel(`Move ${INC(6)} to`).locator('option').allTextContents() // INC6 is resolved
-    expect(resolvedOpts).toEqual(['Move to…', 'in progress'])
+    expect(resolvedOpts).toEqual(['Move to…', 'In progress'])
   })
 
   test('22 keyboard alternative: "Move to" changes status, announces it, and asks for missing data', async ({ page }) => {
@@ -26,7 +26,7 @@ test.describe('Kanban board', () => {
     await expect(col(page, 'in progress').getByText(INC(5))).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: 'moved to in progress' })).toHaveCount(1)
     await page.getByLabel(`Move ${INC(5)} to`).selectOption('resolved')
-    const dlg = page.getByRole('dialog', { name: new RegExp(`Move ${INC(5)} to resolved`) })
+    const dlg = page.getByRole('dialog', { name: new RegExp(`Move ${INC(5)} to Resolved`) })
     await dlg.getByRole('button', { name: 'Move ticket' }).click() // required fields empty: nothing happens
     await expect(col(page, 'in progress').getByText(INC(5))).toBeVisible()
     await dlg.getByLabel(/Resolution code/).selectOption('fixed')
@@ -48,9 +48,9 @@ test.describe('Kanban board', () => {
   test('24 dragging to "assigned" without a group asks for the group instead of failing', async ({ page }) => {
     await board(page)
     await drag(page, page.getByRole('button', { name: `Drag ${INC(7)}` }), col(page, 'assigned'))
-    const dlg = page.getByRole('dialog', { name: new RegExp(`Move ${INC(7)} to assigned`) })
+    const dlg = page.getByRole('dialog', { name: new RegExp(`Move ${INC(7)} to Assigned`) })
     await expect(dlg).toBeVisible()
-    await dlg.getByLabel(/Assignment group/).selectOption({ label: 'Network Support' })
+    await dlg.getByLabel(/Group/).selectOption({ label: 'Network Support' })
     await dlg.getByRole('button', { name: 'Move ticket' }).click()
     await expect(col(page, 'assigned').getByText(INC(7))).toBeVisible()
   })

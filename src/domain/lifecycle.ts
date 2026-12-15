@@ -27,7 +27,7 @@ export type TransitionInput = {
 export function validateTransition(t: TransitionInput): string[] {
   if (!TRANSITIONS[t.from].includes(t.to)) return [`Cannot move from ${t.from} to ${t.to}`]
   const errs: string[] = []
-  if (t.to === 'assigned' && !t.assignmentGroupId) errs.push('Assignment group is required')
+  if (t.to === 'assigned' && !t.assignmentGroupId) errs.push('Group is required')
   if (t.to === 'on_hold' && !t.holdReason?.trim()) errs.push('Hold reason is required')
   if (t.to === 'cancelled' && !t.cancelReason?.trim()) errs.push('Cancellation reason is required')
   if (t.to === 'resolved') {

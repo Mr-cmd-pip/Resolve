@@ -15,7 +15,7 @@ const helper = createColumnHelper<typeof features, IncidentRow>()
 const NO_ROWS: IncidentRow[] = [] // stable fallback: a fresh [] each render would invalidate row models
 const BUILTIN: { name: string; filters: Filters }[] = [{ name: 'All', filters: {} }, { name: 'Unassigned', filters: { unassigned: true } }, { name: 'Critical', filters: { priority: 'P1' } }, { name: 'On hold', filters: { status: 'on_hold' } }]
 
-export function Queue({ open, mine, onNew, initial }: { open: (id: string) => void; mine: boolean; onNew: () => void; initial?: Filters }) {
+export function Queue({ open, mine, onNew, onAssets, initial }: { open: (id: string) => void; mine: boolean; onNew: () => void; onAssets?: () => void; initial?: Filters }) {
   const repo = useRepo()
   const staff = isStaffRole(repo.me.role)
   const [mode, setMode] = useState<'table' | 'board'>('table')
@@ -66,7 +66,7 @@ export function Queue({ open, mine, onNew, initial }: { open: (id: string) => vo
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">{mine ? 'My tickets' : 'Incidents'}</h1>{list.data && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-300">{list.data.total}<span className="sr-only"> in total</span></span>}
-        {mine && <button className="btn ml-auto" onClick={onNew}><Plus size={14} />Report an issue</button>}
+        {mine && <div className="ml-auto flex gap-2">{onAssets && <button className="btn-ghost" onClick={onAssets}>My assets</button>}<button className="btn" onClick={onNew}><Plus size={14} />Report an issue</button></div>}
         {staff && !mine && (
           <div role="group" aria-label="View mode" className="ml-auto flex gap-1">
             <button className="btn-ghost" aria-pressed={mode === 'table'} onClick={() => { setMode('table'); setPage(0) }}><Table2 size={14} />Table</button>
