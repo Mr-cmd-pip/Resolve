@@ -118,8 +118,8 @@ test.describe('agent and admin', () => {
     await signInDemo(page, 'Alex Admin')
     await nav(page, 'Incidents').click(); await openTicket(page, INC(5)) // status: new
     const moves = await page.getByLabel('Move to').locator('option').allTextContents()
-    expect(moves).toEqual(expect.arrayContaining(['assigned', 'in_progress', 'cancelled']))
-    expect(moves).not.toContain('resolved'); expect(moves).not.toContain('closed')
+    expect(moves).toEqual(expect.arrayContaining(['Assigned', 'In progress', 'Cancelled']))
+    expect(moves).not.toContain('Resolved'); expect(moves).not.toContain('Closed')
     await page.getByLabel('Move to').selectOption('assigned')
     await page.getByRole('button', { name: 'Apply' }).click()
     await expect(page.getByRole('alert')).toContainText(/group/i) // assigned needs a group

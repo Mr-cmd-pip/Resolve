@@ -65,9 +65,9 @@ test.describe('people', () => {
 
   test('62 groups: create, rename, put staff in them; a requester has no groups, and a credential in a name is refused', async ({ page }) => {
     await signInDemo(page, 'Alex Admin'); await people(page)
-    await page.getByRole('button', { name: 'New group' }).click(); const d = page.getByRole('dialog')
-    await d.getByLabel('Group name').fill('password: hunter2'); await d.getByRole('button', { name: 'Save' }).click(); await expect(d.getByRole('alert')).toContainText('Do not include passwords')
-    await d.getByLabel('Group name').fill('Field Support'); await d.getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('button', { name: 'Add group' }).click(); const d = page.getByRole('dialog')
+    await d.getByLabel('Group name').fill('password: hunter2'); await d.getByRole('button', { name: 'Add group' }).click(); await expect(d.getByRole('alert')).toContainText('Do not include passwords')
+    await d.getByLabel('Group name').fill('Field Support'); await d.getByRole('button', { name: 'Add group' }).click()
     await expect(page.getByRole('region', { name: 'Groups' })).toContainText('Field Support')
     await page.getByRole('button', { name: 'Rename Field Support' }).click(); await page.getByRole('dialog').getByLabel('Group name').fill('Field Services'); await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
     await expect(page.getByRole('region', { name: 'Groups' })).toContainText('Field Services')

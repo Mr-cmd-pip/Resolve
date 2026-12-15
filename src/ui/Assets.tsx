@@ -64,7 +64,7 @@ function AssetEditor({ asset, busy, err, onSave, onClose }: { asset: AssetRow | 
           {f.status === 'retired' && asset?.status !== 'retired' && <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">Retiring is final.</p>}</div>
         <div><label className="label" htmlFor="a-w">Warranty until</label><input id="a-w" type="date" className="input" value={f.warrantyUntil ?? ''} onChange={(e) => setF({ ...f, warrantyUntil: e.target.value || null })} /></div>
         {err && <p role="alert" className="text-red-700 dark:text-red-300">{err}</p>}
-        <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy}>Save</button></div>
+        <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy}>{asset ? 'Save' : 'Add asset'}</button></div>
       </form>
     </Modal>
   )

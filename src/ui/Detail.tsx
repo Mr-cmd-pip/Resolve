@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Attachments } from './Attachments'
 import { ArrowLeft, Lock, RotateCcw, Star } from 'lucide-react'
-import { ago, PriorityBadge, SlaChip, StatusBadge } from './bits'
+import { ago, PriorityBadge, SlaChip, StatusBadge, statusLabel } from './bits'
 import { Async, useAct } from './hooks'
 import { ConfirmModal, Modal } from './Dialog'
 import { TRANSITIONS } from '../domain/lifecycle'
@@ -85,7 +85,7 @@ export function Detail({ id, back }: { id: string; back: () => void }) {
                   <select id="pri" className="input" disabled={busy} value={i.priority} onChange={(e) => { setReason(''); setPrio(e.target.value as Priority) }}>
                     {['P1', 'P2', 'P3', 'P4', 'P5'].map((p) => <option key={p}>{p}</option>)}</select></div>
                 <div><label className="label" htmlFor="tr">Move to</label>
-                  <select id="tr" className="input" value={target} onChange={(e) => setTarget(e.target.value as Status)}><option value="">Choose…</option>{TRANSITIONS[i.status].map((s) => <option key={s}>{s}</option>)}</select></div>
+                  <select id="tr" className="input" value={target} onChange={(e) => setTarget(e.target.value as Status)}><option value="">Choose…</option>{TRANSITIONS[i.status].map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}</select></div>
                 {target === 'on_hold' && <div><label className="label" htmlFor="hr">Hold reason *</label><input id="hr" className="input" value={f.holdReason} onChange={(e) => setF({ ...f, holdReason: e.target.value })} /></div>}
                 {target === 'cancelled' && <div><label className="label" htmlFor="cr">Cancellation reason *</label><input id="cr" className="input" value={f.cancelReason} onChange={(e) => setF({ ...f, cancelReason: e.target.value })} /></div>}
                 {target === 'resolved' && <>
@@ -123,7 +123,7 @@ export function Detail({ id, back }: { id: string; back: () => void }) {
             </ConfirmModal>
           )}
           {confirm === 'cancel' && (
-            <ConfirmModal title={`Cancel ${i.number}?`} danger confirmLabel="Cancel ticket" busy={busy} error={err} onClose={() => setConfirm(null)}
+            <ConfirmModal title={`Cancel ${i.number}?`} danger confirmLabel="Cancel ticket" dismissLabel="Keep ticket" busy={busy} error={err} onClose={() => setConfirm(null)}
               onConfirm={async () => { if (await run(() => repo.updateIncident(i.id, { to: 'cancelled', expectedVersion: i.version, ...f }))) { setConfirm(null); setTarget('') } }}>
               <p>Cancelled tickets are final. {f.cancelReason.trim() ? <>Reason: <b>{f.cancelReason}</b></> : 'Enter a cancellation reason first.'}</p>
             </ConfirmModal>

@@ -18,7 +18,7 @@ export function People() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">People</h1>
-        {admin && <><button className="btn-ghost ml-auto" onClick={() => { fresh(); setGroup({ id: null, name: '' }) }}>New group</button><button className="btn" onClick={() => { fresh(); setAdding(true) }}>Add person</button></>}</div>
+        {admin && <><button className="btn-ghost ml-auto" onClick={() => { fresh(); setGroup({ id: null, name: '' }) }}>Add group</button><button className="btn" onClick={() => { fresh(); setAdding(true) }}>Add person</button></>}</div>
       {!admin && <p className="text-sm text-slate-600 dark:text-slate-400">Administrators add people and change roles. As a group manager you can change who is in a group.</p>}
       {err && !adding && !groupsFor && !removing && !group && <p role="alert" className="rounded-md bg-red-50 p-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{err}</p>}
       <Async q={q}>{(t) => {
@@ -75,11 +75,11 @@ export function People() {
           {err && <p role="alert" className="text-red-700 dark:text-red-300">{err}</p>}
           <div className="flex justify-end gap-2"><button className="btn-ghost" onClick={() => setRemoving(null)}>Cancel</button><button className="btn" disabled={busy} onClick={async () => { if (await run(() => repo.removeMember(removing.id))) setRemoving(null) }}>Remove {removing.name}</button></div></div></Modal>}
 
-      {group && <Modal title={group.id ? 'Rename group' : 'New group'} onClose={() => setGroup(null)}>
+      {group && <Modal title={group.id ? 'Rename group' : 'Add group'} onClose={() => setGroup(null)}>
         <form className="space-y-3 text-sm" onSubmit={async (e) => { e.preventDefault(); if (await run(() => repo.saveGroup(group.id, group.name))) setGroup(null) }}>
           <div><label className="label" htmlFor="g-n">Group name</label><input id="g-n" className="input" required maxLength={120} value={group.name} onChange={(e) => setGroup({ ...group, name: e.target.value })} /></div>
           {err && <p role="alert" className="text-red-700 dark:text-red-300">{err}</p>}
-          <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setGroup(null)}>Cancel</button><button className="btn" disabled={busy}>Save</button></div></form></Modal>}
+          <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setGroup(null)}>Cancel</button><button className="btn" disabled={busy}>{group.id ? 'Save' : 'Add group'}</button></div></form></Modal>}
     </div>
   )
 }

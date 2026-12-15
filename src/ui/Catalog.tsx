@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Settings } from 'lucide-react'
+import { ArrowLeft, Settings } from 'lucide-react'
 import { clsx } from 'clsx'
 import { Async, useAct } from './hooks'
 import { Answers, Approvals, Tasks } from './Fulfilment'
@@ -142,7 +142,7 @@ function RequestList() {
             </details>
           </li>))}</ul>}
       </Async>
-      {cancel && <ConfirmModal title={`Cancel ${cancel.number}?`} danger confirmLabel="Cancel request" busy={busy} error={err} onClose={() => setCancel(null)} onConfirm={async () => { if (await run(() => repo.cancelRequest(cancel.id, why))) setCancel(null) }}>
+      {cancel && <ConfirmModal title={`Cancel ${cancel.number}?`} danger confirmLabel="Cancel request" dismissLabel="Keep request" busy={busy} error={err} onClose={() => setCancel(null)} onConfirm={async () => { if (await run(() => repo.cancelRequest(cancel.id, why))) setCancel(null) }}>
         <p>Nobody will be asked to approve or work on it. This can't be undone.</p><label className="label" htmlFor="why">Reason (optional)</label><input id="why" maxLength={500} className="input" value={why} onChange={(e) => setWhy(e.target.value)} /></ConfirmModal>}
     </div>
   )
@@ -159,7 +159,8 @@ export function CatalogAdmin({ back }: { back: () => void }) {
   if (repo.me.role !== 'admin') return <p className="card p-4 text-sm">Only administrators can manage the catalog.</p>
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">Manage catalog</h1><button className="btn-ghost" onClick={back}>Back to catalog</button><button className="btn ml-auto" onClick={() => setEdit('new')}>New item</button></div>
+      <button className="btn-ghost" onClick={back}><ArrowLeft size={14} aria-hidden />Back to catalog</button>
+      <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">Manage catalog</h1><button className="btn ml-auto" onClick={() => setEdit('new')}>Add item</button></div>
       <p className="text-sm text-slate-600 dark:text-slate-400">Items that require approval wait for the managers of their fulfillment group (or an administrator if the group has none; never the requester). A request for such an item is refused if nobody else could approve it. Changes apply to new requests only.</p>
       <Async q={q}>{(items) => <ul className="space-y-2">{items.map((i) => (
         <li key={i.id} className="card flex flex-wrap items-center gap-2 p-3"><b>{i.name}</b><span className="text-xs text-slate-600 dark:text-slate-400">{i.category} · {i.fields.length} field{i.fields.length === 1 ? '' : 's'}</span>
@@ -179,7 +180,7 @@ function ItemEditor({ item, groups, onClose }: { item: CatalogItem | null; group
   const [del, setDel] = useState<FieldDef | null>(null)
   const next = (item?.fields.reduce((m, f) => Math.max(m, f.position), 0) ?? 0) + 1
   return (
-    <Modal title={item ? `Edit ${item.name}` : 'New catalog item'} onClose={onClose}>
+    <Modal title={item ? `Edit ${item.name}` : 'Add catalog item'} onClose={onClose}>
       <div className="space-y-3 text-sm">
         <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if (await run(async () => { await repo.saveItem({ ...v, id: item?.id }) })) { if (!item) onClose() } }}>
           <div><label className="label" htmlFor="ci-name">Name *</label><input id="ci-name" required className="input" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></div>
@@ -190,7 +191,7 @@ function ItemEditor({ item, groups, onClose }: { item: CatalogItem | null; group
           </div>
           <label className="flex items-center gap-2"><input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} /> Offered to requesters</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={v.requiresApproval} onChange={(e) => setV({ ...v, requiresApproval: e.target.checked })} /> Requires approval</label>
-          <button className="btn" disabled={busy}>{item ? 'Save item' : 'Create item'}</button>
+          <button className="btn" disabled={busy}>{item ? 'Save item' : 'Add item'}</button>
         </form>
         {item && <fieldset className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700"><legend className="font-semibold">Form fields</legend>
           {item.fields.length === 0 && <p className="text-slate-600 dark:text-slate-400">No fields yet.</p>}

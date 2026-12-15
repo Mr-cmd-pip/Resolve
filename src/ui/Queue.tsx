@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { columnVisibilityFeature, createColumnHelper, rowSortingFeature, tableFeatures, useTable, type ColumnVisibilityState, type SortingState } from '@tanstack/react-table'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Kanban, Plus, Search, Table2 } from 'lucide-react'
-import { ago, edgeClass, Person, PriorityBadge, SlaChip, StatusBadge, urgency } from './bits'
+import { ago, edgeClass, Person, PriorityBadge, SlaChip, StatusBadge, statusLabel, urgency } from './bits'
 import { Async, useAct, useDebounced } from './hooks'
 import { Board } from './Board'
 import { Modal } from './Dialog'
@@ -76,7 +76,7 @@ export function Queue({ open, mine, onNew, onAssets, initial }: { open: (id: str
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div><label className="label" htmlFor="q">Search</label><div className="relative"><Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" /><input id="q" className="input pl-8" value={f.text ?? ''} onChange={(e) => set('text', e.target.value)} /></div></div>
-        <div><label className="label" htmlFor="st">Status</label><select id="st" className="input" value={f.status ?? ''} onChange={(e) => set('status', e.target.value)}><option value="">Any</option>{(['new', 'assigned', 'in_progress', 'on_hold', 'resolved', 'closed', 'cancelled'] as const).map((s) => <option key={s}>{s}</option>)}</select></div>
+        <div><label className="label" htmlFor="st">Status</label><select id="st" className="input" value={f.status ?? ''} onChange={(e) => set('status', e.target.value)}><option value="">Any</option>{(['new', 'assigned', 'in_progress', 'on_hold', 'resolved', 'closed', 'cancelled'] as const).map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}</select></div>
         {staff && <>
           <div><label className="label" htmlFor="pr">Priority</label><select id="pr" className="input" value={f.priority ?? ''} onChange={(e) => set('priority', e.target.value as Priority)}><option value="">Any</option>{['P1', 'P2', 'P3', 'P4', 'P5'].map((s) => <option key={s}>{s}</option>)}</select></div>
           <div><label className="label" htmlFor="gr">Group</label><select id="gr" className="input" value={f.group ?? ''} onChange={(e) => set('group', e.target.value)}><option value="">Any</option>{groups.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>

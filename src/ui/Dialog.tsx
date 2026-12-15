@@ -23,15 +23,15 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   )
 }
 
-export function ConfirmModal({ title, children, confirmLabel, danger, busy, error, onConfirm, onClose }: {
-  title: string; children: ReactNode; confirmLabel: string; danger?: boolean; busy?: boolean; error?: string; onConfirm: () => void; onClose: () => void }) {
+export function ConfirmModal({ title, children, confirmLabel, dismissLabel = 'Cancel', danger, busy, error, onConfirm, onClose }: {
+  title: string; children: ReactNode; confirmLabel: string; dismissLabel?: string; danger?: boolean; busy?: boolean; error?: string; onConfirm: () => void; onClose: () => void }) {
   return (
     <Modal title={title} onClose={onClose}>
       <div className="space-y-3 text-sm">
         {children}
         {error && <p role="alert" className="rounded-md bg-red-50 p-2 text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
         <div className="flex justify-end gap-2">
-          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-ghost" onClick={onClose}>{dismissLabel}</button>
           <button type="button" className={danger ? 'btn !bg-red-700 hover:!bg-red-800' : 'btn'} disabled={busy} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>

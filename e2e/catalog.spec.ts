@@ -59,9 +59,9 @@ test.describe('service catalog', () => {
   test('36 an admin can add an item and a field; requesters see it; switching it off removes it from the catalog', async ({ page }) => {
     await signInDemo(page, 'Alex Admin'); await nav(page, 'Catalog').click()
     await page.getByRole('button', { name: /Manage catalog/ }).click()
-    await page.getByRole('button', { name: 'New item' }).click()
+    await page.getByRole('button', { name: 'Add item' }).click()
     await dialog(page).getByLabel('Name *').fill('Conference room booking'); await dialog(page).getByLabel('Category').fill('Facilities')
-    await dialog(page).getByRole('button', { name: 'Create item' }).click()
+    await dialog(page).getByRole('button', { name: 'Add item' }).click()
     await page.getByRole('button', { name: /Edit.*Conference room booking/ }).click()
     await dialog(page).getByLabel('New field label').fill('Room'); await dialog(page).getByLabel('Type').selectOption('select')
     await dialog(page).getByLabel(/Options/).fill('Alpha, Beta'); await dialog(page).getByLabel('Required').check()
