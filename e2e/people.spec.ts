@@ -51,6 +51,18 @@ test.describe('people', () => {
     await expect(row(page, 'Kim Knowles')).toBeVisible()
   })
 
+  test('64 invite by email (demo sends nothing): a new address becomes a person only with the box ticked, a bad address and a member are refused', async ({ page }) => {
+    await signInDemo(page, 'Alex Admin'); await people(page)
+    await page.getByRole('button', { name: 'Add person' }).click()
+    const d = page.getByRole('dialog'); await d.getByLabel('Email').fill('ola.new@acme.example'); await d.getByRole('button', { name: 'Add person' }).click()
+    await expect(d.getByRole('alert')).toHaveText('That person is not available') // box not ticked: only existing accounts can be added
+    await d.getByLabel('Send an invitation').check(); await d.getByLabel('Role').selectOption('agent'); await d.getByRole('button', { name: 'Add person' }).click()
+    await expect(row(page, 'ola.new')).toContainText('Agent')
+    await page.getByRole('button', { name: 'Add person' }).click()
+    const d2 = page.getByRole('dialog'); await d2.getByLabel('Send an invitation').check(); await d2.getByLabel('Email').fill('ola.new@acme.example'); await d2.getByRole('button', { name: 'Add person' }).click()
+    await expect(d2.getByRole('alert')).toHaveText('That person is not available') // already a member, even when inviting
+  })
+
   test('62 groups: create, rename, put staff in them; a requester has no groups, and a credential in a name is refused', async ({ page }) => {
     await signInDemo(page, 'Alex Admin'); await people(page)
     await page.getByRole('button', { name: 'New group' }).click(); const d = page.getByRole('dialog')

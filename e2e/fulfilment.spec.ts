@@ -58,7 +58,7 @@ test.describe('approvals and fulfilment', () => {
   test('42 fails closed: when nobody else could approve, the request is refused and nothing is created', async ({ page }) => {
     await signInDemo(page, 'Alex Admin'); await nav(page, 'Catalog').click(); await page.getByRole('button', { name: /Manage catalog/ }).click()
     await page.getByRole('button', { name: 'New item' }).click()
-    await dialog(page).getByLabel('Name *').fill('Restricted system access'); await dialog(page).getByLabel('Fulfilment group').selectOption({ label: 'Security Operations' })
+    await dialog(page).getByLabel('Name *').fill('Restricted system access'); await dialog(page).getByLabel('Fulfillment group').selectOption({ label: 'Security Operations' })
     await dialog(page).getByLabel('Requires approval').check(); await dialog(page).getByRole('button', { name: 'Create item' }).click()
     await request(page, 'Restricted system access') // Security Operations has no manager and Alex is the only administrator
     await expect(dialog(page).getByRole('alert')).toHaveText('No approver is available for this service')

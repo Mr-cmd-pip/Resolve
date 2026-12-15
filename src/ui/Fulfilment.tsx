@@ -48,7 +48,7 @@ export function Tasks() {
   const { err, run, busy } = useAct()
   return (
     <div className="space-y-3">
-      <h1 className="text-xl font-semibold">Fulfilment tasks</h1>
+      <h1 className="text-xl font-semibold">Fulfillment tasks</h1>
       {err && <p role="alert" className="rounded-md bg-red-50 p-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{err}</p>}
       <Async q={q}>{(rows: TaskRow[]) => rows.length === 0
         ? <p className="card p-4 text-sm text-slate-600 dark:text-slate-400">No tasks for your groups.</p>

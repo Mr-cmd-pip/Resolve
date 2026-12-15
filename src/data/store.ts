@@ -203,9 +203,14 @@ const holds = (org: string, id: string) => holdsMessage({
   assets: db.assignments.filter((a) => a.user === id && !a.to).length,
   approvals: db.approvals.filter((a) => a.org === org && a.approver === id && a.decision === 'pending').length })
 export const teamFor = (u: User) => ({ people: db.users.filter((x) => x.org === u.org).map((x) => ({ id: x.id, name: x.name, email: x.email, role: x.role, groupIds: x.groups })), groups: db.groups.filter((g) => g.org === u.org).map((g) => ({ id: g.id, name: g.name })) })
-export function addMember(u: User, email: string, role: Role) {
+export function addMember(u: User, email: string, role: Role, invite = false) {
   needAdmin(u, 'add people')
-  const w = db.waiting.find((x) => x.email.toLowerCase() === email.trim().toLowerCase())
+  const e = email.trim().toLowerCase()
+  let w = db.waiting.find((x) => x.email.toLowerCase() === e)
+  if (!w && invite && !db.users.some((x) => x.email.toLowerCase() === e)) { // same rule as the invite function: no such account, so one is created (demo: nothing is sent)
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Error('Enter a valid email address.')
+    w = { id: crypto.randomUUID(), name: e.split('@')[0], email: e }
+  }
   if (!w) throw new Error(MSG.unavailable)
   db.waiting = db.waiting.filter((x) => x !== w); db.users.push({ id: w.id, name: w.name, email: w.email, role, groups: [], org: u.org }); audit(u.id, `${w.name} added as ${role}`); commit()
 }
@@ -262,7 +267,7 @@ export function assignAsset(u: User, id: string, to: string) {
   const a = db.assets.find((x) => x.id === id && x.org === u.org)
   if (!a || !isStaff(u)) throw new Error('That asset is not available')
   if (a.status !== 'in_stock') throw new Error('Only assets in stock can be assigned')
-  if (!db.users.some((x) => x.id === to && x.org === u.org)) throw new Error('That person is not in this organisation')
+  if (!db.users.some((x) => x.id === to && x.org === u.org)) throw new Error('That person is not in this organization')
   a.status = 'in_use'; db.assignments.push({ id: crypto.randomUUID(), asset: a.id, user: to, from: nowIso(), to: null }); audit(u.id, `asset ${a.name} assigned`); commit()
 }
 export function returnAsset(u: User, id: string, status: 'in_stock' | 'in_repair') {
@@ -374,7 +379,7 @@ const adminOnly = (u: User) => { if (u.role !== 'admin') throw new Error('You ar
 export function saveItem(u: User, v: { id?: string; name: string; description: string; category: string; requiresApproval: boolean; active: boolean; fulfillmentGroupId: string | null }) {
   adminOnly(u)
   if (!v.name.trim()) throw new Error('Name is required')
-  if (v.fulfillmentGroupId && !db.groups.some((g) => g.id === v.fulfillmentGroupId && g.org === u.org)) throw new Error('Fulfilment group must belong to the same organisation')
+  if (v.fulfillmentGroupId && !db.groups.some((g) => g.id === v.fulfillmentGroupId && g.org === u.org)) throw new Error('Fulfillment group must belong to the same organisation')
   const ex = v.id ? db.items.find((i) => i.id === v.id && i.org === u.org) : undefined
   if (v.id && !ex) throw new Error('You are not authorized to do that.')
   const rec = { name: v.name.trim(), description: v.description, category: v.category.trim() || 'General', requiresApproval: v.requiresApproval, active: v.active, groupId: v.fulfillmentGroupId }

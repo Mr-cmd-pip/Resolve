@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { LifeBuoy, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
+import { Logo } from './bits'
 import { useAuth } from '../auth/AuthProvider'
 import { liveEnabled } from '../lib/supabase'
 
 const Shell = ({ children }: { children: React.ReactNode }) => (
-  <main className="mx-auto max-w-md p-6">
-    <h1 className="mb-4 flex items-center gap-2 text-2xl font-semibold"><LifeBuoy className="text-blue-600" aria-hidden /> Resolve</h1>
+  <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center p-6">
+    <Logo className="mb-4 justify-center" />
     {children}
   </main>
 )
@@ -29,7 +30,7 @@ export function LoginScreen({ onDemo }: { onDemo: () => void }) {
           {notice && <p role="status" className="rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">{notice}</p>}
           <div><label className="label" htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           {mode === 'in' && <div><label className="label" htmlFor="pw">Password</label><input id="pw" type="password" autoComplete="current-password" required className="input" value={pw} onChange={(e) => setPw(e.target.value)} /></div>}
-          {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+          {err && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{err}</p>}
           {info && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{info}</p>}
           <button className="btn w-full justify-center" disabled={busy}>{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Send reset link'}</button>
           <button type="button" className="text-sm text-blue-700 hover:underline dark:text-blue-400" onClick={() => { setMode(mode === 'in' ? 'reset' : 'in'); setErr(''); setInfo('') }}>{mode === 'in' ? 'Forgot your password?' : 'Back to sign in'}</button>
@@ -54,7 +55,7 @@ export function SetPasswordScreen() {
       <form className="card space-y-3 p-4" onSubmit={async (e) => { e.preventDefault(); setErr((await setPassword(pw)) ?? '') }}>
         <h2 className="font-semibold">Choose a new password</h2>
         <div><label className="label" htmlFor="npw">New password (12+ characters)</label><input id="npw" type="password" autoComplete="new-password" minLength={12} required className="input" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
-        {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+        {err && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{err}</p>}
         <button className="btn w-full justify-center">Save password</button>
       </form>
     </Shell>

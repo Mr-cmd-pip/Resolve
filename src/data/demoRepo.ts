@@ -58,7 +58,7 @@ export function demoRepo(userId: string): Repo {
     assignAsset: async (id, to) => S.assignAsset(u, id, to),
     returnAsset: async (id, st) => S.returnAsset(u, id, st),
     team: async () => S.teamFor(u),
-    addMember: async (email, role) => S.addMember(u, email, role),
+    addMember: async (email, role, invite) => S.addMember(u, email, role, invite),
     setMemberRole: async (id, role) => S.setMemberRole(u, id, role),
     removeMember: async (id) => S.removeMember(u, id),
     saveGroup: async (id, name) => S.saveGroup(u, id, name),

@@ -74,7 +74,8 @@ export interface Repo {
   /** Administrators (and group managers, read only): everyone in the organisation, with their role and groups. */
   team(): Promise<TeamView>
   /** Administrators only. Gives an existing account that belongs to no organisation a role here; any other case says "That person is not available". */
-  addMember(email: string, role: Role): Promise<void>
+  /** invite: also send an invitation when no account with that email exists yet (live: through the invite-member function; demo: no email is sent). */
+  addMember(email: string, role: Role, invite?: boolean): Promise<void>
   /** Administrators only. Not your own. Moving someone to a non-staff role also removes them from their groups, and is refused while they hold open work. */
   setMemberRole(userId: string, role: Role): Promise<void>
   /** Administrators only. Not yourself, and refused while they hold open work. Their tickets stay; they lose access. */

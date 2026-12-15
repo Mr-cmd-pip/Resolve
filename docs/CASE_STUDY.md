@@ -50,8 +50,8 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 | | |
 |---|---|
 | Schema | 37 tables, 56 foreign keys, 59 RLS policies, 45 triggers; 12 migrations |
-| Tests | **372** unit and database tests: 108 unit (domain, SLA time zones, board rules, catalog validation, request lifecycle, demo store) and 264 database (people 14, bootstrap 5, assets 13, reports 12, attachments 14, notifications 19, fulfilment 30, catalog 49, security 40, SLA 34, hardening 22, isolation 7, throttling 5) |
-| Browser | 63 scenarios (20 from the brief, 11 UX, 6 catalog, 6 approvals, 5 notifications, 3 attachments, 4 reports, 4 assets, 4 people) on Chromium, Firefox and WebKit, plus an axe-core scan of every main screen in two themes: **204 passed, 0 failed** against the production build (the dev run before it had 5 load timeouts that pass alone) with the Vercel headers and CSP; 9 live specs against a real project passed earlier (before the catalog) |
+| Tests | **384** unit and database tests: 120 unit (domain, SLA time zones, board rules, catalog validation, request lifecycle, demo store) and 264 database (people 14, bootstrap 5, assets 13, reports 12, attachments 14, notifications 19, fulfilment 30, catalog 49, security 40, SLA 34, hardening 22, isolation 7, throttling 5) |
+| Browser | 64 scenarios (20 from the brief, 11 UX, 6 catalog, 6 approvals, 5 notifications, 3 attachments, 4 reports, 4 assets, 4 people) on Chromium, Firefox and WebKit, plus an axe-core scan of every main screen in two themes: **204 passed, 0 failed** against the production build (the dev run before it had 5 load timeouts that pass alone) with the Vercel headers and CSP; 9 live specs against a real project passed earlier (before the catalog) |
 | Live | 39 smoke checks against a Supabase dev project, all passed (15 incident and SLA checks, 12 service-catalog checks, 12 approval and fulfilment checks), including 10 concurrent creates with unique numbers and a verified running SLA scheduler |
 | Code | roughly 2,000 lines of TypeScript in `src/` (including unit tests), 730 lines of database tests, 530 lines of browser tests |
 
@@ -69,13 +69,13 @@ Mistakes in the tests themselves were also found and corrected, including a hand
 1. Apply migration 0012 to the dev and live projects, run the live smoke test, then try uploads and the People screen on the deployed site under the production headers (uploads have never been tried there).
 2. Replace the denormalised `org_id` pattern with composite foreign keys.
 3. Run the database tests against a local Supabase stack (real `auth` and `storage`) in CI, plus concurrency tests (including two administrators changing each other at once).
-4. Invite people by email: a small server function holding the service key, which checks the caller is an administrator first. Not built; today a login is created in Supabase and then given a role in the People screen.
+4. Deploy the invite-by-email function (written and unit tested, never run against Supabase) and set up a custom SMTP provider; Supabase's built-in sender only reaches your own team.
 5. Do a VoiceOver / NVDA pass on the board and dialogs.
 
 ## 8. Reproduce the evidence
 
 ```bash
-npm test                 # 372 tests
+npm test                 # 384 tests
 npm run e2e              # browser scenarios, 3 browsers
 npm run e2e:prod         # same suite against the production build + headers
 npm run erd              # regenerates docs/ERD.md from the migrations

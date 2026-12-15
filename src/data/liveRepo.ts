@@ -188,7 +188,16 @@ export function liveRepo(sb0: SupabaseClient<any>, me: Me): Repo {
       const by = new Map(prof.map((p) => [p.id as string, p]))
       return { groups, people: m.map((x) => ({ id: x.user_id as string, name: by.get(x.user_id)?.full_name ?? '—', email: by.get(x.user_id)?.email ?? '', role: x.role as Role, groupIds: gm.filter((g) => g.user_id === x.user_id).map((g) => g.group_id as string) })).sort((a, b) => a.name.localeCompare(b.name)) }
     },
-    async addMember(email, role) { const r = await sb.rpc('add_member', { p_org: me.orgId, p_email: email, p_role: role }); if (r.error) fail(r.error) },
+    async addMember(email, role, invite) {
+      if (!invite) { const r = await sb.rpc('add_member', { p_org: me.orgId, p_email: email, p_role: role }); if (r.error) fail(r.error); return }
+      const r = await sb.functions.invoke('invite-member', { body: { org_id: me.orgId, email, role } })
+      if (!r.error) return
+      const ctx = (r.error as { context?: Response }).context
+      if (!ctx) throw new Error('Could not reach the invitation service. It may not be set up on this project yet.')
+      if (ctx.status === 404) throw new Error("Invitations aren't set up on this project yet.")
+      const said = ctx && typeof ctx.json === 'function' ? await ctx.json().then((j: { error?: string }) => j.error).catch(() => undefined) : undefined
+      throw new Error(said ?? 'Could not send the invitation. Try again.')
+    },
     async setMemberRole(id, role) { const r = await sb.rpc('set_member_role', { p_org: me.orgId, p_user: id, p_role: role }); if (r.error) fail(r.error) },
     async removeMember(id) { const r = await sb.rpc('remove_member', { p_org: me.orgId, p_user: id }); if (r.error) fail(r.error) },
     async saveGroup(id, name) {

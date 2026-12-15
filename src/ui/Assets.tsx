@@ -27,7 +27,7 @@ export function Assets() {
         const list = rows.filter((a) => (!status || a.status === status) && (!text || `${a.name} ${a.serial}`.toLowerCase().includes(text.toLowerCase())))
         return list.length === 0 ? <p className="card p-4 text-sm text-slate-600 dark:text-slate-400">{staff ? 'No assets match.' : 'You have no assets assigned.'}</p> : (
           <div className="card overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">Assets</caption>
-            <thead><tr>{['Name', 'Type', 'Serial or licence reference', 'Status', 'Held by', 'Warranty until', ...(staff ? ['Actions'] : [])].map((h) => <th key={h} scope="col" className="px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
+            <thead><tr>{['Name', 'Type', 'Serial or license reference', 'Status', 'Held by', 'Warranty until', ...(staff ? ['Actions'] : [])].map((h) => <th key={h} scope="col" className="px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
             <tbody>{list.map((a) => (
               <tr key={a.id} className="border-t border-slate-200 dark:border-slate-800">
                 <th scope="row" className="px-3 py-2 font-medium">{a.name}</th><td className="px-3 py-2">{KIND_LABEL[a.kind]}</td><td className="px-3 py-2 font-mono text-xs">{a.serial || '—'}</td>
@@ -57,7 +57,7 @@ function AssetEditor({ asset, busy, err, onSave, onClose }: { asset: AssetRow | 
       <form className="space-y-3 text-sm" onSubmit={(e) => { e.preventDefault(); onSave(f) }}>
         <div><label className="label" htmlFor="a-n">Name</label><input id="a-n" className="input" required maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
         <div><label className="label" htmlFor="a-k">Type</label><select id="a-k" className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as AssetKind })}>{KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></div>
-        <div><label className="label" htmlFor="a-s">Serial or licence reference (never the licence key)</label><input id="a-s" className="input" maxLength={120} value={f.serial} onChange={(e) => setF({ ...f, serial: e.target.value })} /></div>
+        <div><label className="label" htmlFor="a-s">Serial or license reference (never the license key)</label><input id="a-s" className="input" maxLength={120} value={f.serial} onChange={(e) => setF({ ...f, serial: e.target.value })} /></div>
         <div><label className="label" htmlFor="a-st">Status</label><select id="a-st" className="input" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as AssetStatus })} disabled={choices.length === 1}>{choices.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select>
           {asset?.status === 'in_use' && <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Held by {asset.holderName}. Return it first to change its status.</p>}
           {f.status === 'retired' && asset?.status !== 'retired' && <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">Retiring is final.</p>}</div>

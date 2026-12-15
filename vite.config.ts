@@ -8,5 +8,5 @@ const siteUrlPlugin = { name: 'site-url', transformIndexHtml: (html: string) => 
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), siteUrlPlugin],
-  test: { include: ['src/**/*.test.ts', 'supabase/tests/**/*.test.ts'], testTimeout: 60000, hookTimeout: 120000 },
+  test: { include: ['src/**/*.test.ts', 'supabase/tests/**/*.test.ts', 'supabase/functions/**/*.test.ts'], testTimeout: 60000, hookTimeout: 120000 },
 })

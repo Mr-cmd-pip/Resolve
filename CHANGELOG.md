@@ -110,3 +110,8 @@
 - Not built: invite by email (needs a server function with the service key), deleting groups from the screen. Concurrency between two administrators is protected by a lock but not tested.
 
 - Applied `0012` directly to the live project (no staging project was left), verified by read-only queries afterwards. See DEPLOYMENT.md.
+
+## Phase 4b (invite by email)
+- Edge Function `supabase/functions/invite-member` (not deployed by this change): checks the caller's token, runs `add_member` with the caller's own session (so the administrator check and audit are the database's), emails an invitation only when no account exists, then adds the new account; deletes it again if that fails. Fixed redirect, 10 additions per administrator per hour, identical "not available" answers.
+- App: People, Add person gets "Send an invitation if they have no account yet" (on by default on a live project; the demo creates the person and sends nothing). An invitation link opens the set-password screen first.
+- Tests: 12 new unit tests (384 total), scenario 64 (64 in all). The review caught that the cleanup could have deleted another organisation's pending invitation account; the function now checks for an existing account first and only deletes one it created. Not testable here: delivery, the link, the deployed function. Needs a custom SMTP provider before anyone outside your Supabase team can be invited.

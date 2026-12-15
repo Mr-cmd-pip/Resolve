@@ -62,6 +62,21 @@ Do this for **each** project that already has the earlier migrations. Applying i
 3. If you have a scratch project with the seeded demo users, run `scripts/live-smoke.ts` there, never on a project holding real data (you run it yourself, with your own demo password: `DEMO_PASSWORD="$(pbpaste)" npx tsx --env-file=.env.local scripts/live-smoke.ts`). The expected total is 87 (77 before plus 10 for people); read the new people lines. It creates one SMOKE group and deletes it again, changes nobody's role and removes nobody.
 4. Push the code last. A fresh project does not need this step: `setup-3-files-reports-assets.sql` already includes 0012.
 
+## 1c. Invite by email (Edge Function): set up and deploy
+
+Optional. Without it, **Add person** still works for people whose sign-in you created in Supabase. Deploying it changes your live project and sends real email, so do it deliberately.
+
+1. **Decide about email delivery first.** Supabase's built-in sender delivers only to addresses on your Supabase organisation's team list, and only a few per hour. To invite anyone else, set up an email provider under Authentication, SMTP (Resend, Postmark, SES and so on). Until then, invite an address you control that is on the team list.
+2. **URL Configuration** (Authentication, URL Configuration): Site URL `https://resolve-live.vercel.app`; Redirect URLs `https://resolve-live.vercel.app/**` and `http://localhost:5173/**`. Without this the invitation link lands on the wrong page.
+3. **Log in to the CLI** (`supabase login`) and deploy. The secret key is supplied by Supabase to the function itself; you never paste it anywhere:
+   ```
+   supabase secrets set INVITE_REDIRECT_URL=https://resolve-live.vercel.app --project-ref fdwbqkkawglddngjusrn
+   supabase functions deploy invite-member --no-verify-jwt --project-ref fdwbqkkawglddngjusrn
+   ```
+   `--no-verify-jwt` is required on projects that use the new publishable and secret keys; the function checks the caller's token itself. Optional: `ALLOWED_ORIGINS` (comma separated) if you serve the app from another address.
+4. **First test:** sign in as an administrator, People, Add person, tick the invitation box, and use an address you control. Open the email, follow the link, and check you are asked to choose a password (at least 12 characters) before anything else.
+5. Check the function's logs (Edge Functions, invite-member, Logs) if anything fails. The messages the person sees are deliberately short.
+
 ## 2. The code is on GitHub
 
 The repository is pushed (`origin` is the GitHub repo, branch `main`). `.env*` is ignored except `.env.example`; a search of the working tree and the whole git history found neither demo password nor any secret key. Re-check before making the repository public: `git grep -nI "service_role\|sb_secret_"` should only hit the test that asserts their absence.
@@ -124,7 +139,7 @@ Use a **new** Supabase project, not the dev one (it holds `SMOKE` tickets and sh
 8. **Redeploy** (Deployments → ⋯ → Redeploy; the variables are read at build time).
 9. **Authentication → URL Configuration:** Site URL = the URL of whichever Vercel project got the variables in step 7; Redirect URLs = that URL plus `/**`, and `http://localhost:5173/**`.
 10. **Verify by hand** (`scripts/live-smoke.ts` can't run here: it signs in as the seeded demo users, which you must not create on this project). First, in the SQL editor, `select jobname, schedule, active from cron.job;` must list `resolve-sla-tick` (if it is empty, `pg_cron` was not enabled before part 1; enable it under Database → Extensions, then run `create extension if not exists pg_cron; select cron.schedule('resolve-sla-tick', '* * * * *', 'select public.sla_tick()');`, which is exactly what the end of migration 0004 does). Then, with the Option B items in section 4: sign in, create a ticket, attach a PNG and download it again with the console open (the first time uploads meet the production CSP), open Reports and Assets, and use "Forgot password" (Supabase's built-in email sender is rate-limited to a few messages an hour; add your own SMTP under Authentication → Emails if you need more).
-11. **Add people and groups.** In Resolve, open the dashboard and choose **People** (administrators; group managers can look and change group places). Create each person's sign-in first under Authentication → Users (the app cannot create a login: that needs the secret key, which must never be in the browser), then **Add person** with the same email and a role. Role changes are saved with their own button. A person who still holds open incidents, assets or unanswered approvals cannot be demoted or removed until those are reassigned or returned. Only agents, group managers and administrators can join a group. **Fallback in the SQL editor** (the same rules apply; this SQL is tested as written, in this order, because a group row is refused for someone with no membership):
+11. **Add people and groups.** In Resolve, open the dashboard and choose **People** (administrators; group managers can look and change group places). **Add person** with their email and a role: if they have no account yet, tick the invitation box and they are emailed a link to choose a password (needs the invite function, section 1c). Without it, create their sign-in first under Authentication → Users, then add them here with the same email. Role changes are saved with their own button. A person who still holds open incidents, assets or unanswered approvals cannot be demoted or removed until those are reassigned or returned. Only agents, group managers and administrators can join a group. **Fallback in the SQL editor** (the same rules apply; this SQL is tested as written, in this order, because a group row is refused for someone with no membership):
     ```sql
     insert into memberships (org_id, user_id, role)
     select o.id, u.id, 'agent' from organizations o, auth.users u where o.name = 'YOUR ORG' and u.email = 'person@example.com';  -- role: requester | agent | group_manager | admin | knowledge_manager

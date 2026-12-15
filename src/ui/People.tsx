@@ -25,7 +25,7 @@ export function People() {
         const gname = new Map(t.groups.map((g) => [g.id, g.name]))
         const person = t.people.find((p) => p.id === groupsFor)
         return (<>
-          <div className="card overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">People in your organisation</caption>
+          <div className="card overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">People in your organization</caption>
             <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Groups</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{t.people.map((p) => {
               const me = p.id === repo.me.id
@@ -62,10 +62,11 @@ export function People() {
       }}</Async>
 
       {adding && <Modal title="Add person" onClose={() => setAdding(false)}>
-        <form className="space-y-3 text-sm" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (await run(() => repo.addMember(String(f.get('email') ?? ''), String(f.get('role')) as Role))) setAdding(false) }}>
-          <p className="text-slate-600 dark:text-slate-400">{repo.mode === 'demo' ? <>Try <b>nina@acme.example</b>: an account that exists but has no role yet.</> : <>Create their sign-in first (Supabase → Authentication → Users). Then enter the same email here to give them a role.</>}</p>
+        <form className="space-y-3 text-sm" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); if (await run(() => repo.addMember(String(f.get('email') ?? ''), String(f.get('role')) as Role, f.get('invite') === 'on'))) setAdding(false) }}>
+          <p className="text-slate-600 dark:text-slate-400">{repo.mode === 'demo' ? <>Try <b>nina@acme.example</b>: an account that exists but has no role yet.</> : <>Enter their email and a role. If they have no account yet, tick the box to email them an invitation (check the address first: they will be invited with this role); they choose their own password from the link.</>}</p>
           <div><label className="label" htmlFor="p-e">Email</label><input id="p-e" name="email" type="email" className="input" required autoComplete="off" /></div>
           <div><label className="label" htmlFor="p-r">Role</label><select id="p-r" name="role" className="input" defaultValue="requester">{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></div>
+          <label className="flex items-start gap-2"><input type="checkbox" name="invite" className="mt-1" /><span>Send an invitation if they have no account yet{repo.mode === 'demo' && <span className="text-slate-600 dark:text-slate-400"> (demo: nothing is sent)</span>}</span></label>
           {err && <p role="alert" className="text-red-700 dark:text-red-300">{err}</p>}
           <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setAdding(false)}>Cancel</button><button className="btn" disabled={busy}>Add person</button></div></form></Modal>}
 

@@ -33,8 +33,8 @@ Live mode needs a Supabase project: copy `.env.example` to `.env.local`, apply `
 ## Verification (what was actually run)
 | | |
 |---|---|
-| `npm test` | **372** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
-| `npm run e2e` | 63 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
+| `npm test` | **384** tests: unit, database (real PostgreSQL via PGlite) and SQL↔TypeScript SLA parity |
+| `npm run e2e` | 64 browser scenarios on Chromium, Firefox and WebKit, plus an axe accessibility scan |
 | `npm run e2e:prod` | the same suite against the production build behind the Vercel headers/CSP (204 passed, 0 failed in the last run; scenario 25 is a known flake and passed that time) |
 | `scripts/live-smoke.ts` | 59 checks against a real Supabase dev project (all passed when run; that project has since been deleted, so they cannot currently be rerun; all pass, including notifications and the real Storage server): all passed, including 10 parallel creates, the running SLA scheduler, 12 service-catalog checks and 12 approval/fulfilment checks (migrations through 0007 applied there), among them a concurrent approve/reject race |
 

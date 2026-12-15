@@ -160,7 +160,7 @@ export function CatalogAdmin({ back }: { back: () => void }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold">Manage catalog</h1><button className="btn-ghost" onClick={back}>Back to catalog</button><button className="btn ml-auto" onClick={() => setEdit('new')}>New item</button></div>
-      <p className="text-sm text-slate-600 dark:text-slate-400">Items that require approval wait for the managers of their fulfilment group (or an administrator if the group has none; never the requester). A request for such an item is refused if nobody else could approve it. Changes apply to new requests only.</p>
+      <p className="text-sm text-slate-600 dark:text-slate-400">Items that require approval wait for the managers of their fulfillment group (or an administrator if the group has none; never the requester). A request for such an item is refused if nobody else could approve it. Changes apply to new requests only.</p>
       <Async q={q}>{(items) => <ul className="space-y-2">{items.map((i) => (
         <li key={i.id} className="card flex flex-wrap items-center gap-2 p-3"><b>{i.name}</b><span className="text-xs text-slate-600 dark:text-slate-400">{i.category} · {i.fields.length} field{i.fields.length === 1 ? '' : 's'}</span>
           {!i.active && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 dark:bg-amber-900 dark:text-amber-100">Not offered</span>}
@@ -186,7 +186,7 @@ function ItemEditor({ item, groups, onClose }: { item: CatalogItem | null; group
           <div><label className="label" htmlFor="ci-desc">Description</label><textarea id="ci-desc" rows={2} className="input" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} /></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><label className="label" htmlFor="ci-cat">Category</label><input id="ci-cat" className="input" value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })} /></div>
-            <div><label className="label" htmlFor="ci-grp">Fulfilment group</label><select id="ci-grp" className="input" value={v.fulfillmentGroupId ?? ''} onChange={(e) => setV({ ...v, fulfillmentGroupId: e.target.value || null })}><option value="">None</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>
+            <div><label className="label" htmlFor="ci-grp">Fulfillment group</label><select id="ci-grp" className="input" value={v.fulfillmentGroupId ?? ''} onChange={(e) => setV({ ...v, fulfillmentGroupId: e.target.value || null })}><option value="">None</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>
           </div>
           <label className="flex items-center gap-2"><input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} /> Offered to requesters</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={v.requiresApproval} onChange={(e) => setV({ ...v, requiresApproval: e.target.checked })} /> Requires approval</label>

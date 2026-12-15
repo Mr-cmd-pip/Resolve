@@ -7,7 +7,7 @@ const open = async (page: import('@playwright/test').Page) => { await page.getBy
 test.describe('reports', () => {
   test('52 an administrator opens reports and sees totals, charts with data tables, and the demo caveat', async ({ page }) => {
     await signInDemo(page, 'Alex Admin'); await open(page)
-    await expect(page.getByText('Covers the organisation')).toBeVisible()
+    await expect(page.getByText('Covers the organization')).toBeVisible()
     await expect(page.getByRole('note').filter({ hasText: 'Demo data' })).toBeVisible()
     for (const name of ['Volume', 'SLA compliance', 'Open backlog']) await expect(page.getByRole('region', { name })).toBeVisible()
     await page.getByText('Data table: open backlog').click()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupNameError, holdsMessage, isStaff, MSG } from './people'
+import { groupNameError, holdsMessage, isInviteHash, isStaff, MSG } from './people'
 
 describe('people rules (the database applies the same ones)', () => {
   it('group names: 1 to 120 characters after trimming, and no credentials', () => {
@@ -16,5 +16,15 @@ describe('people rules (the database applies the same ones)', () => {
   })
   it('only agents, group managers and administrators are staff', () => {
     expect(['requester', 'agent', 'group_manager', 'admin', 'knowledge_manager'].filter((r) => isStaff(r as any))).toEqual(['agent', 'group_manager', 'admin'])
+  })
+})
+
+describe('invitation links', () => {
+  it('recognises an invite fragment and nothing else', () => {
+    expect(isInviteHash('#access_token=a&refresh_token=b&type=invite')).toBe(true)
+    expect(isInviteHash('#type=invite')).toBe(true)
+    expect(isInviteHash('#access_token=a&type=recovery')).toBe(false)
+    expect(isInviteHash('#type=invited')).toBe(false)
+    expect(isInviteHash('')).toBe(false)
   })
 })

@@ -29,7 +29,7 @@ export function NewIncident({ done }: { done: (id: string) => void }) {
         <div><label className="label" htmlFor="impact">Impact</label>{lv('impact')}</div>
         <div><label className="label" htmlFor="urgency">Urgency</label>{lv('urgency')}</div>
       </div>
-      {(secret || err) && <p role="alert" className="text-sm text-red-600">{secret ? SECRET_MESSAGE : err}</p>}
+      {(secret || err) && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{secret ? SECRET_MESSAGE : err}</p>}
       <button className="btn" disabled={busy || secret}>{busy ? 'Submitting…' : 'Submit'}</button>
     </form>
   )

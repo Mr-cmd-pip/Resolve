@@ -6,6 +6,7 @@ import { isStaffRole, RepoProvider, type Filters, type Repo } from '../data/repo
 import { demoRepo } from '../data/demoRepo'
 import { resetDemo, useDB } from '../data/store'
 import { useDebounced } from './hooks'
+import { Logo } from './bits'
 import { Dashboard } from './Dashboard'
 import { Queue } from './Queue'
 import { Detail } from './Detail'
@@ -106,7 +107,7 @@ export function DemoApp({ onExit }: { onExit: () => void }) {
   if (!uid) return (
     <main className="mx-auto max-w-xl p-6">
       <p role="note" className="mb-4 rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><b>DEMO MODE</b>: sample data stored only in this browser. <button className="underline" onClick={onExit}>Back to sign in</button></p>
-      <h1 className="mb-1 flex items-center gap-2 text-2xl font-semibold"><LifeBuoy className="text-blue-600" aria-hidden /> Resolve</h1>
+      <Logo className="mb-1" />
       <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">Demo organization: Acme Corp (fictional). Pick an account. There are no passwords in demo mode.</p>
       <ul className="card divide-y divide-slate-200 dark:divide-slate-800">
         {db.users.filter((u) => u.org).map((u) => ( // a removed person (no organisation) can no longer sign in

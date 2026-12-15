@@ -9,7 +9,7 @@ test.describe('assets', () => {
   test('56 an administrator adds an asset, edits it, and retiring it is final', async ({ page }) => {
     await signInDemo(page, 'Alex Admin'); await assets(page)
     await page.getByRole('button', { name: 'Add asset' }).click()
-    const d = page.getByRole('dialog'); await d.getByLabel('Name').fill('Laptop LT-0099'); await d.getByLabel(/Serial or licence reference/).fill('DEMO-0099'); await d.getByRole('button', { name: 'Save' }).click()
+    const d = page.getByRole('dialog'); await d.getByLabel('Name').fill('Laptop LT-0099'); await d.getByLabel(/Serial or license reference/).fill('DEMO-0099'); await d.getByRole('button', { name: 'Save' }).click()
     await expect(row(page, 'Laptop LT-0099')).toContainText('In stock')
     await page.getByRole('button', { name: 'Edit Laptop LT-0099' }).click()
     await page.getByRole('dialog').getByLabel('Status').selectOption('retired'); await expect(page.getByRole('dialog')).toContainText('Retiring is final')
@@ -20,7 +20,7 @@ test.describe('assets', () => {
 
   test('57 a credential in a serial is refused with the database wording', async ({ page }) => {
     await signInDemo(page, 'Alex Admin'); await assets(page); await page.getByRole('button', { name: 'Add asset' }).click()
-    const d = page.getByRole('dialog'); await d.getByLabel('Name').fill('Licence'); await d.getByLabel(/Serial or licence reference/).fill('password: hunter2'); await d.getByRole('button', { name: 'Save' }).click()
+    const d = page.getByRole('dialog'); await d.getByLabel('Name').fill('Licence'); await d.getByLabel(/Serial or license reference/).fill('password: hunter2'); await d.getByRole('button', { name: 'Save' }).click()
     await expect(d.getByRole('alert')).toContainText('Do not include passwords')
   })
 

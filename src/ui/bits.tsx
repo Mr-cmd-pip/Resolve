@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { Circle, CircleCheck, CirclePause, CircleDot, CircleX, Flag, Lock, UserRound } from 'lucide-react'
+import { Circle, CircleCheck, CirclePause, CircleDot, CircleX, Flag, Lock, UserRound, LifeBuoy } from 'lucide-react'
 import DOMPurify from 'dompurify'
 import type { Priority, Status } from '../domain/types'
 import type { SlaState } from '../domain/sla'
@@ -52,3 +52,7 @@ export function SlaChip({ sla, label }: { sla: SlaState; label: string }) {
 // Rich text is sanitised on every render path.
 export const Html = ({ html }: { html: string }) => <div className="prose-sm" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html, { USE_PROFILES: { html: true } }) }} />
 export const ago = (iso: string, now: string) => { const h = (Date.parse(now) - Date.parse(iso)) / 3600000; return h < 1 ? `${Math.max(1, Math.round(h * 60))}m ago` : h < 48 ? `${Math.round(h)}h ago` : `${Math.round(h / 24)}d ago` }
+
+export const Logo = ({ className }: { className?: string }) => (
+  <h1 className={clsx('flex items-center gap-2 text-2xl font-semibold', className)}><LifeBuoy className="text-blue-600" aria-hidden /> Resolve</h1>
+)

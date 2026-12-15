@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { supabase, liveEnabled } from '../lib/supabase'
+import { supabase, liveEnabled, arrivedByInvite } from '../lib/supabase'
 import type { Role } from '../domain/types'
 
 export type Membership = { orgId: string; orgName: string; role: Role; groupIds: string[] }
@@ -23,6 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [membership, setMembership] = useState<Membership | null>(null)
   const [notice, setNotice] = useState('')
   const signingOut = useRef(false)
+  const mustSetPassword = useRef(arrivedByInvite) // an invited person is signed in by the link but has no password yet; set until they choose one, whatever order the auth events arrive in
 
   // Profile + membership come from RLS-protected tables; the client never decides its own role.
   const load = useCallback(async (s: Session) => {
@@ -36,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile({ id: p.data.id, fullName: p.data.full_name, email: p.data.email })
     const org = m.data.organizations as unknown as { name: string } | null
     setMembership({ orgId: m.data.org_id, orgName: org?.name ?? '', role: m.data.role as Role, groupIds: (g.data ?? []).map((x) => x.group_id) })
-    setStatus('ready')
+    setStatus(mustSetPassword.current ? 'recovery' : 'ready')
   }, [])
 
   useEffect(() => {
@@ -44,8 +45,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let hadSession = false
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s)
-      if (event === 'PASSWORD_RECOVERY') { setStatus('recovery'); return }
+      if (event === 'PASSWORD_RECOVERY') { mustSetPassword.current = true; setStatus('recovery'); return }
       if (event === 'SIGNED_OUT') {
+        mustSetPassword.current = false
         setProfile(null); setMembership(null); setStatus('anon')
         if (hadSession && !signingOut.current) setNotice('Your session has expired. Please sign in again.')
         hadSession = false; return
@@ -71,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (password.length < 12) return 'Use at least 12 characters.'
       const { error } = await supabase!.auth.updateUser({ password })
       if (error) return error.message
+      mustSetPassword.current = false
       setStatus(session ? 'loading' : 'anon'); if (session) void load(session)
       return null
     },

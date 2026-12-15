@@ -27,3 +27,6 @@ export function holdsMessage(h: { incidents: number; assets: number; approvals: 
   const parts = [h.incidents && plural(h.incidents, 'open incident'), h.assets && plural(h.assets, 'asset'), h.approvals && plural(h.approvals, 'pending approval')].filter(Boolean)
   return parts.length ? `This person still has ${parts.join(', ')}. Reassign or return them first.` : null
 }
+
+/** True when the page was opened from an invitation link (Supabase puts type=invite in the URL fragment). Read before the Supabase client clears the fragment. */
+export const isInviteHash = (hash: string) => /(^#|&)type=invite(&|$)/.test(hash)

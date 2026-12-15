@@ -20,7 +20,7 @@ export function Reports() {
   const [from, setFrom] = useState(isoDay(new Date(today.getTime() - 29 * 86400000))), [to, setTo] = useState(isoDay(today)), [tz, setTz] = useState(browserTz)
   const bad = rangeError(from, to, tz)
   const q = useQuery({ queryKey: ['report', from, to, tz], queryFn: () => repo.report(from, to, tz), enabled: !bad })
-  const scope = ['admin', 'group_manager'].includes(repo.me.role) ? 'the organisation' : 'the tickets you can see (your groups and unassigned)'
+  const scope = ['admin', 'group_manager'].includes(repo.me.role) ? 'the organization' : 'the tickets you can see (your groups and unassigned)'
   const csv = (r: Report) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toCsv(r)], { type: 'text/csv' })); a.download = `resolve-report-${from}-to-${to}.csv`; a.click(); URL.revokeObjectURL(a.href) }
   return (
     <div className="space-y-4">

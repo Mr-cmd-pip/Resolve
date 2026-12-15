@@ -19,7 +19,7 @@ export function Knowledge() {
     <div className="space-y-3">
       <div><h1 className="text-xl font-semibold">Knowledge base</h1><p className="text-sm text-slate-600 dark:text-slate-400">Find answers and documentation</p></div>
       <div className="card flex items-center gap-2 px-3"><Search size={16} aria-hidden className="text-slate-500" /><input className="w-full bg-transparent py-3 text-sm outline-none" aria-label="Search articles" placeholder="Search articles by title or content" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {err && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{err}</p>}
       <Async q={arts}>{(all) => {
         const visible = all.filter((a) => a.status === 'published' || mgr)
         const cats = [...new Set(visible.map((a) => a.category).filter(Boolean))].sort()
