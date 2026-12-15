@@ -49,7 +49,7 @@ export function Queue({ open, mine, onNew, initial }: { open: (id: string) => vo
       helper.display({ id: 'group', header: 'Group', cell: ({ row }) => row.original.groupName || '—' }),
       helper.display({ id: 'caller', header: 'Caller', cell: ({ row }) => <Person name={row.original.callerName} /> }),
       helper.display({ id: 'assignee', header: 'Assignee', cell: ({ row }) => <Person name={row.original.assigneeName} /> }),
-      helper.display({ id: 'sla', header: 'SLA', cell: ({ row }) => <span className="space-x-1">{row.original.resp && <SlaChip label="Resp" sla={row.original.resp} />}{row.original.res && <SlaChip label="Res" sla={row.original.res} />}</span> }),
+      helper.display({ id: 'sla', header: 'SLA', cell: ({ row }) => <span className="space-x-1">{row.original.resp && <SlaChip label="Response" sla={row.original.resp} />}{row.original.res && <SlaChip label="Resolution" sla={row.original.res} />}</span> }),
     ] : []),
     helper.accessor((i) => i.createdAt, { id: 'createdAt', header: 'Opened', cell: ({ row }) => <span className="text-slate-600 dark:text-slate-400">{ago(row.original.createdAt, ctx.current.now)}</span> }),
   ]), [staff])

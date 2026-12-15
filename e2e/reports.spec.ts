@@ -10,7 +10,7 @@ test.describe('reports', () => {
     await expect(page.getByText('Covers the organization')).toBeVisible()
     await expect(page.getByRole('note').filter({ hasText: 'Demo data' })).toBeVisible()
     for (const name of ['Volume', 'SLA compliance', 'Open backlog']) await expect(page.getByRole('region', { name })).toBeVisible()
-    await page.getByText('Data table: open backlog').click()
+    await page.getByText('Open backlog (data table)').click()
     await expect(page.getByRole('table', { name: 'open backlog' })).toBeVisible()
   })
 

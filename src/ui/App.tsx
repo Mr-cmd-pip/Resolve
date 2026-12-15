@@ -106,7 +106,7 @@ export function DemoApp({ onExit }: { onExit: () => void }) {
   const [uid, setUid] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
   if (!uid) return (
-    <main className="mx-auto max-w-xl p-6">
+    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center p-6">
       <p role="note" className="mb-4 rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><b>Demo mode</b>: sample data stored only in this browser. <button className="underline" onClick={onExit}>Back to sign in</button></p>
       <Logo className="mb-1" />
       <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">Demo organization: Acme Corp (fictional). Pick an account. There are no passwords in demo mode.</p>
@@ -116,7 +116,7 @@ export function DemoApp({ onExit }: { onExit: () => void }) {
             <span><b>{u.name}</b><br /><span className="text-xs text-slate-600 dark:text-slate-400">{u.email}</span></span><span className="rounded bg-slate-100 px-2 py-1 text-xs dark:bg-slate-800">{ROLE_LABEL[u.role]}</span></button></li>
         ))}
       </ul>
-      <button className="btn-ghost mt-4" onClick={() => setResetting(true)}>Reset demo data</button>
+      <button className="btn-ghost mt-4 self-start" onClick={() => setResetting(true)}>Reset demo data</button>
       {resetting && <ConfirmModal title="Reset demo data?" danger confirmLabel="Reset" onClose={() => setResetting(false)} onConfirm={() => { resetDemo(); setResetting(false) }}><p>This restores the original sample tickets and discards everything you changed in this browser.</p></ConfirmModal>}
     </main>
   )

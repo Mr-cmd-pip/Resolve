@@ -20,7 +20,7 @@ test.describe('assets', () => {
 
   test('57 a credential in a serial is refused with the database wording', async ({ page }) => {
     await signInDemo(page, 'Alex Admin'); await assets(page); await page.getByRole('button', { name: 'Add asset' }).click()
-    const d = page.getByRole('dialog'); await d.getByLabel('Name').fill('Licence'); await d.getByLabel(/Serial or license reference/).fill('password: hunter2'); await d.getByRole('button', { name: 'Save' }).click()
+    const d = page.getByRole('dialog'); await d.getByLabel('Name').fill('License'); await d.getByLabel(/Serial or license reference/).fill('password: hunter2'); await d.getByRole('button', { name: 'Save' }).click()
     await expect(d.getByRole('alert')).toContainText('Do not include passwords')
   })
 

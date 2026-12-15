@@ -15,6 +15,6 @@ export function seedItems(org: string): Item[] {
     it('item-folder', 'Shared folder access', 'Read or write access to a team folder.', 'Access', false, 'g-sec', [
       f('f-fol-path', 'Folder path', 'text', true, 1), f('f-fol-level', 'Access level', 'select', true, 2, ['Read only', 'Read and write'])]),
     it('item-software', 'Software installation', 'Ask for an approved application to be installed.', 'Software', false, 'g-hd', [
-      f('f-sw-app', 'Application', 'text', true, 1), f('f-sw-lic', 'Licence already owned', 'boolean', false, 2)]),
+      f('f-sw-app', 'Application', 'text', true, 1), f('f-sw-lic', 'License already owned', 'boolean', false, 2)]),
   ]
 }

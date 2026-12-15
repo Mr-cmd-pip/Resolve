@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Modal } from './Dialog'
 import { Async, useAct } from './hooks'
+import { fmtDay } from './bits'
 import { isStaffRole, useRepo, type AssetForm, type AssetRow } from '../data/repo'
 import { editableStatuses, KINDS, KIND_LABEL, STATUS_LABEL, STATUSES, type AssetKind, type AssetStatus } from '../domain/assets'
 
@@ -31,7 +32,7 @@ export function Assets() {
             <tbody>{list.map((a) => (
               <tr key={a.id} className="border-t border-slate-200 dark:border-slate-800">
                 <th scope="row" className="px-3 py-2 font-medium">{a.name}</th><td className="px-3 py-2">{KIND_LABEL[a.kind]}</td><td className="px-3 py-2 font-mono text-xs">{a.serial || '—'}</td>
-                <td className="px-3 py-2">{STATUS_LABEL[a.status]}</td><td className="px-3 py-2">{a.holderName ?? '—'}</td><td className="px-3 py-2">{a.warrantyUntil ?? '—'}</td>
+                <td className="px-3 py-2">{STATUS_LABEL[a.status]}</td><td className="px-3 py-2">{a.holderName ?? '—'}</td><td className="px-3 py-2">{a.warrantyUntil ? fmtDay(a.warrantyUntil) : '—'}</td>
                 {staff && <td className="flex flex-wrap gap-1 px-3 py-2">
                   {a.status === 'in_stock' && <button className="btn-ghost" onClick={() => { open(); setGive(a) }} aria-label={`Assign ${a.name}`}>Assign</button>}
                   {a.status === 'in_use' && <><button className="btn-ghost" disabled={busy} onClick={() => void run(() => repo.returnAsset(a.id, 'in_stock'))} aria-label={`Return ${a.name} to stock`}>Return</button>

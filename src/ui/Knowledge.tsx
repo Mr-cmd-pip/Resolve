@@ -6,6 +6,7 @@ import { Html } from './bits'
 import { Async, useAct } from './hooks'
 import { useRepo } from '../data/repo'
 
+const STATUS_LABEL = { draft: 'Draft', review: 'In review', published: 'Published', retired: 'Retired' } as const
 const STATUS_TONE = { draft: 'bg-slate-200 text-slate-700', review: 'bg-amber-100 text-amber-900', published: 'bg-emerald-100 text-emerald-800', retired: 'bg-slate-200 text-slate-600' } as const
 
 export function Knowledge() {
@@ -17,7 +18,7 @@ export function Knowledge() {
   const mgr = repo.me.role === 'knowledge_manager' || repo.me.role === 'admin'
   return (
     <div className="space-y-3">
-      <div><h1 className="text-xl font-semibold">Knowledge base</h1><p className="text-sm text-slate-600 dark:text-slate-400">Find answers and documentation</p></div>
+      <h1 className="text-xl font-semibold">Knowledge base</h1>
       <div className="card flex items-center gap-2 px-3"><Search size={16} aria-hidden className="text-slate-500" /><input className="w-full bg-transparent py-3 text-sm outline-none" aria-label="Search articles" placeholder="Search articles by title or content" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       {err && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{err}</p>}
       <Async q={arts}>{(all) => {
@@ -37,7 +38,7 @@ export function Knowledge() {
                   <article key={a.id} className="card flex flex-col p-4">
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-950 dark:text-blue-200"><BookOpen size={12} aria-hidden />{a.category || 'General'}</span>
-                      {a.status !== 'published' && <span className={clsx('rounded px-2 py-0.5 text-xs', STATUS_TONE[a.status])}>{a.status}</span>}
+                      {a.status !== 'published' && <span className={clsx('rounded px-2 py-0.5 text-xs', STATUS_TONE[a.status])}>{STATUS_LABEL[a.status]}</span>}
                     </div>
                     <h2 className="mb-1 font-semibold">{a.title}</h2>
                     <div className="flex-1 text-sm text-slate-700 dark:text-slate-300"><Html html={a.body} /></div>

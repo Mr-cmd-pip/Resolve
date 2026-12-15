@@ -2,13 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Async } from './hooks'
+import { fmtDay } from './bits'
 import { useRepo } from '../data/repo'
 import { rangeError, toCsv, type Report } from '../domain/reports'
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10)
 const pct = (met: number, breached: number) => (met + breached === 0 ? '—' : `${Math.round((met / (met + breached)) * 100)}%`)
 const Data = ({ label, head, rows }: { label: string; head: string[]; rows: (string | number | null)[][] }) => (
-  <details className="mt-2 text-sm"><summary className="cursor-pointer text-slate-600 dark:text-slate-400">Data table: {label}</summary>
+  <details className="mt-2 text-sm"><summary className="cursor-pointer text-slate-600 dark:text-slate-400">{label} (data table)</summary>
     <div className="max-h-64 overflow-auto"><table className="mt-1 w-full text-left"><caption className="sr-only">{label}</caption><thead><tr>{head.map((h) => <th key={h} scope="col" className="pr-4 font-semibold">{h}</th>)}</tr></thead>
       <tbody>{rows.map((r, k) => <tr key={k}>{r.map((c, j) => (j === 0 ? <th key={j} scope="row" className="pr-4 font-normal">{c}</th> : <td key={j} className="pr-4 tabular-nums">{c ?? '—'}</td>))}</tr>)}</tbody></table></div>
   </details>)
@@ -41,9 +42,9 @@ export function Reports() {
             <div key={l} className="card p-3"><div className="text-2xl font-semibold tabular-nums">{v}</div><div className="text-xs text-slate-600 dark:text-slate-400">{l}</div></div>))}
         </div>
         <section className="card p-4" aria-label="Volume"><h2 className="mb-2 text-sm font-semibold">Created and resolved per day</h2>
-          <div className="h-56" role="img" aria-label="Bar chart of tickets created and resolved per day; the data table below has the same numbers"><ResponsiveContainer><BarChart data={r.volume}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="day" tick={{ fontSize: 10 }} /><YAxis allowDecimals={false} /><Tooltip /><Legend />
-            <Bar dataKey="created" name="Created" fill="#2563eb" /><Bar dataKey="resolved" name="Resolved" fill="#047857" /></BarChart></ResponsiveContainer></div>
-          <Data label="volume per day" head={['Day', 'Created', 'Resolved']} rows={r.volume.map((v) => [v.day, v.created, v.resolved])} />
+          <div className="h-56" role="img" aria-label="Bar chart of tickets created and resolved per day; the data table below has the same numbers"><ResponsiveContainer><BarChart data={r.volume}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="day" tick={{ fontSize: 10 }} minTickGap={16} tickFormatter={(d: string) => fmtDay(d, true)} /><YAxis allowDecimals={false} /><Tooltip /><Legend />
+            <Bar dataKey="created" name="Created" fill="#0e5c63" /><Bar dataKey="resolved" name="Resolved" fill="#637570" /></BarChart></ResponsiveContainer></div>
+          <Data label="Volume per day" head={['Day', 'Created', 'Resolved']} rows={r.volume.map((v) => [fmtDay(v.day), v.created, v.resolved])} />
         </section>
         <section className="card p-4" aria-label="SLA compliance"><h2 className="mb-1 text-sm font-semibold">SLA compliance</h2>
           <p className="mb-2 text-xs text-slate-600 dark:text-slate-400">Clocks that stopped in the range. A ticket that was reopened and resolved again counts once per resolution. "Running and breached" is a snapshot of right now.</p>
@@ -54,8 +55,8 @@ export function Reports() {
         <section className="card p-4" aria-label="Open backlog"><h2 className="mb-1 text-sm font-semibold">Open backlog by group and age</h2>
           <p className="mb-2 text-xs text-slate-600 dark:text-slate-400">Tickets open right now, whatever the date range.</p>
           {r.backlog.length === 0 ? <p className="text-sm">Nothing open.</p> : <div className="h-52" role="img" aria-label="Stacked bar chart of open tickets by group and age; the data table below has the same numbers"><ResponsiveContainer><BarChart data={r.backlog}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="group" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} /><Tooltip /><Legend />
-            <Bar dataKey="d0" name="Under 1 day" stackId="a" fill="#047857" /><Bar dataKey="d1" name="1–3 days" stackId="a" fill="#2563eb" /><Bar dataKey="d3" name="3–7 days" stackId="a" fill="#b45309" /><Bar dataKey="d7" name="7+ days" stackId="a" fill="#b91c1c" /></BarChart></ResponsiveContainer></div>}
-          <Data label="open backlog" head={['Group', 'Open', 'Under 1 day', '1–3 days', '3–7 days', '7+ days']} rows={r.backlog.map((b) => [b.group, b.open, b.d0, b.d1, b.d3, b.d7])} />
+            <Bar dataKey="d0" name="Under 1 day" stackId="a" fill="#637570" /><Bar dataKey="d1" name="1–3 days" stackId="a" fill="#0e5c63" /><Bar dataKey="d3" name="3–7 days" stackId="a" fill="#b45309" /><Bar dataKey="d7" name="7+ days" stackId="a" fill="#b91c1c" /></BarChart></ResponsiveContainer></div>}
+          <Data label="Open backlog" head={['Group', 'Open', 'Under 1 day', '1–3 days', '3–7 days', '7+ days']} rows={r.backlog.map((b) => [b.group, b.open, b.d0, b.d1, b.d3, b.d7])} />
         </section>
         <p className="text-sm text-slate-600 dark:text-slate-400">Satisfaction response rate: {r.csat.response_rate === null ? '—' : `${Math.round(r.csat.response_rate * 100)}%`} (ratings in the range divided by tickets resolved in the range; approximate).</p>
       </>)}</Async>}

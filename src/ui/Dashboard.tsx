@@ -75,7 +75,7 @@ export function Dashboard({ open, drill, reports, assets, people }: { open: (id:
                   <button className="font-medium text-blue-700 hover:underline dark:text-blue-300" onClick={() => open(i.id)}>{i.number}</button>
                   <span className="min-w-0 flex-1 truncate">{i.short}</span>
                   <span className="text-xs text-slate-600 dark:text-slate-400">{i.assigneeName && i.assigneeName !== '—' ? i.assigneeName : 'Unassigned'}</span>
-                  <span className="space-x-1">{i.resp && <SlaChip label="Resp" sla={i.resp} />}{i.res && <SlaChip label="Res" sla={i.res} />}</span>
+                  <span className="space-x-1">{i.resp && <SlaChip label="Response" sla={i.resp} />}{i.res && <SlaChip label="Resolution" sla={i.res} />}</span>
                 </li>))}</ul>}
           </section>
           <div className="card grid grid-cols-2 divide-slate-200 overflow-hidden sm:grid-cols-4 lg:grid-cols-7 lg:divide-x dark:divide-slate-800">

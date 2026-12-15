@@ -45,7 +45,7 @@ export function SlaChip({ sla, label }: { sla: SlaState; label: string }) {
   return (
     <span className={clsx('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs', cls)} title={sla.dueAt ? `Due ${sla.dueAt.toUTCString()}` : ''}>
       <b>{label}</b> {state}<span className="sr-only"> {Math.round(sla.pctUsed * 100)}% used</span>
-      <span aria-hidden className="ml-1 h-1 w-8 overflow-hidden rounded bg-slate-300 dark:bg-slate-600"><span className="block h-full bg-current" style={{ width: `${Math.min(100, sla.pctUsed * 100)}%` }} /></span>
+      <span aria-hidden className="ml-0.5 h-1 w-3 overflow-hidden rounded bg-slate-300 dark:bg-slate-600"><span className="block h-full bg-current" style={{ width: `${Math.min(100, sla.pctUsed * 100)}%` }} /></span>
     </span>
   )
 }
@@ -56,3 +56,6 @@ export const ago = (iso: string, now: string) => { const h = (Date.parse(now) - 
 export const Logo = ({ className }: { className?: string }) => (
   <h1 className={clsx('flex items-center gap-2 text-2xl font-semibold', className)}><LifeBuoy className="text-blue-600" aria-hidden /> Resolve</h1>
 )
+
+/** "2026-12-14" -> "Dec 14, 2026" (read as UTC so the day never shifts); `short` drops the year for chart axes. */
+export const fmtDay = (iso: string, short = false) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(short ? {} : { year: 'numeric' }), timeZone: 'UTC' })
