@@ -113,7 +113,7 @@ export function Queue({ open, mine, onNew, initial }: { open: (id: string) => vo
                   return (
                     <th key={h.id} scope="col" aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : h.column.getCanSort() ? 'none' : undefined}>
                       {h.column.getCanSort()
-                        ? <button className="inline-flex items-center gap-1 uppercase hover:text-slate-900 dark:hover:text-slate-100" onClick={h.column.getToggleSortingHandler()}><table.FlexRender header={h} />
+                        ? <button className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-slate-100" onClick={h.column.getToggleSortingHandler()}><table.FlexRender header={h} />
                             {dir === 'asc' ? <ArrowUp size={12} aria-hidden /> : dir === 'desc' ? <ArrowDown size={12} aria-hidden /> : <ArrowUpDown size={12} aria-hidden className="opacity-40" />}<span className="sr-only">, sort</span></button>
                         : <table.FlexRender header={h} />}
                     </th>)

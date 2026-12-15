@@ -81,7 +81,7 @@ function Column({ status, dragging, valid, count, children }: { status: Status; 
   return (
     <section ref={setNodeRef} aria-label={label(status)} className={clsx('card min-w-60 shrink-0 p-2 transition-colors md:min-w-0',
       dragging && valid && 'ring-2 ring-blue-500/60', dragging && !valid && 'opacity-50', isOver && valid && 'bg-blue-50 dark:bg-blue-950/40')}>
-      <h2 className="mb-2 flex items-center justify-between px-1 text-xs font-semibold uppercase text-slate-600 dark:text-slate-400"><span>{label(status)}</span><span>{count}</span></h2>
+      <h2 className="mb-2 flex items-center justify-between px-1 text-xs font-semibold text-slate-600 dark:text-slate-400"><span>{label(status)}</span><span>{count}</span></h2>
       {dragging && !valid && <p className="px-1 pb-2 text-xs text-slate-600 dark:text-slate-400">Not allowed</p>}
       <ul className="min-h-12 space-y-2">{children}</ul>
     </section>

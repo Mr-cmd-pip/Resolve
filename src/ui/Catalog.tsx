@@ -30,7 +30,7 @@ export function Catalog({ manage, seeRequests }: { manage: () => void; seeReques
         const cats = [...new Set(offered.map((i) => i.category))]
         return <>{cats.map((c) => (
           <section key={c} aria-labelledby={`cat-${c}`}>
-            <h2 id={`cat-${c}`} className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{c}</h2>
+            <h2 id={`cat-${c}`} className="mb-2 text-sm font-semibold text-slate-600 dark:text-slate-400">{c}</h2>
             <div className="grid gap-3 md:grid-cols-2">
               {offered.filter((i) => i.category === c).map((i) => (
                 <article key={i.id} className="card flex flex-col gap-2 p-4">

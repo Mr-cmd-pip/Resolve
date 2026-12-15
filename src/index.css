@@ -19,8 +19,9 @@ td, th, .tabular { font-variant-numeric: tabular-nums; }
   .input { @apply w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900; }
   .label { @apply mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400; }
   thead { @apply bg-slate-100/70 dark:bg-slate-800/40; }
-  th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400; }
-  td { @apply px-3 py-2 text-sm; }
+  th { @apply px-3 py-2.5 text-left text-xs font-semibold text-slate-600 dark:text-slate-400; }
+  th[scope='row'] { @apply text-sm; }
+  td { @apply px-3 py-2.5 text-sm; }
 }
 /* Recharts draws its tooltip on a white panel in both themes, so its text must be dark in both (the page's light text made it unreadable in dark mode). */
 .recharts-default-tooltip { color: var(--color-slate-900); }

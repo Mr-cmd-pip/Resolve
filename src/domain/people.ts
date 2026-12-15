@@ -21,7 +21,7 @@ export const groupNameError = (name: string): string | null => {
   return looksLikeSecret(n) ? MSG.groupSecret : null
 }
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 /** What a person still holds, in the database's words, or null when nothing blocks a demotion or removal. */
 export function holdsMessage(h: { incidents: number; assets: number; approvals: number }): string | null {
   const parts = [h.incidents && plural(h.incidents, 'open incident'), h.assets && plural(h.assets, 'asset'), h.approvals && plural(h.approvals, 'pending approval')].filter(Boolean)

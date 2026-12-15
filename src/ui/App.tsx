@@ -7,6 +7,7 @@ import { demoRepo } from '../data/demoRepo'
 import { resetDemo, useDB } from '../data/store'
 import { useDebounced } from './hooks'
 import { Logo } from './bits'
+import { ROLE_LABEL } from '../domain/people'
 import { Dashboard } from './Dashboard'
 import { Queue } from './Queue'
 import { Detail } from './Detail'
@@ -48,7 +49,7 @@ export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }
     <RepoProvider value={repo}>
       <a href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus() }} className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-30 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:shadow dark:focus:bg-slate-900">Skip to content</a>
       <div className="flex min-h-screen flex-col md:flex-row">
-        {repo.mode === 'demo' && <div role="note" className="fixed bottom-2 right-2 z-20 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900 shadow dark:bg-amber-900 dark:text-amber-100">DEMO · local data only</div>}
+        {repo.mode === 'demo' && <div role="note" className="fixed bottom-2 right-2 z-20 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900 shadow dark:bg-amber-900 dark:text-amber-100">Demo · local data only</div>}
         <nav aria-label="Main" className="flex shrink-0 gap-1 border-b border-slate-200 bg-white p-2 md:w-[4.75rem] md:flex-col md:items-center md:border-b-0 md:border-r dark:border-slate-800 dark:bg-slate-900">
           <div className="grid h-10 w-10 place-items-center rounded-lg bg-blue-600 text-white" title="Resolve"><LifeBuoy size={18} aria-hidden /></div>
           {nav.map(([p, label, Icon]) => (
@@ -74,7 +75,7 @@ export function Shell({ repo, onSignOut }: { repo: Repo; onSignOut: () => void }
             <div className="ml-auto flex items-center gap-3 text-sm">
               <Bell_ open={() => go({ page: 'notifications' })} />
               {repo.advanceClock && staff && <button className="btn-ghost" title="Demo only: move the demo clock forward" onClick={() => { repo.advanceClock!(4); void qc.invalidateQueries() }}><Timer size={14} />+4h</button>}
-              <span className="hidden text-right leading-tight sm:block"><b>{repo.me.name}</b><br /><span className="text-xs text-slate-600 dark:text-slate-400">{repo.me.role.replace('_', ' ')}</span></span>
+              <span className="hidden text-right leading-tight sm:block"><b>{repo.me.name}</b><br /><span className="text-xs text-slate-600 dark:text-slate-400">{ROLE_LABEL[repo.me.role]}</span></span>
             </div>
           </header>
           <main id="main" ref={main} tabIndex={-1} className="mx-auto max-w-7xl p-4 outline-none">
@@ -106,13 +107,13 @@ export function DemoApp({ onExit }: { onExit: () => void }) {
   const [resetting, setResetting] = useState(false)
   if (!uid) return (
     <main className="mx-auto max-w-xl p-6">
-      <p role="note" className="mb-4 rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><b>DEMO MODE</b>: sample data stored only in this browser. <button className="underline" onClick={onExit}>Back to sign in</button></p>
+      <p role="note" className="mb-4 rounded bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><b>Demo mode</b>: sample data stored only in this browser. <button className="underline" onClick={onExit}>Back to sign in</button></p>
       <Logo className="mb-1" />
       <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">Demo organization: Acme Corp (fictional). Pick an account. There are no passwords in demo mode.</p>
       <ul className="card divide-y divide-slate-200 dark:divide-slate-800">
         {db.users.filter((u) => u.org).map((u) => ( // a removed person (no organisation) can no longer sign in
           <li key={u.id}><button className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => setUid(u.id)}>
-            <span><b>{u.name}</b><br /><span className="text-xs text-slate-600 dark:text-slate-400">{u.email}</span></span><span className="rounded bg-slate-100 px-2 py-1 text-xs dark:bg-slate-800">{u.role.replace('_', ' ')}</span></button></li>
+            <span><b>{u.name}</b><br /><span className="text-xs text-slate-600 dark:text-slate-400">{u.email}</span></span><span className="rounded bg-slate-100 px-2 py-1 text-xs dark:bg-slate-800">{ROLE_LABEL[u.role]}</span></button></li>
         ))}
       </ul>
       <button className="btn-ghost mt-4" onClick={() => setResetting(true)}>Reset demo data</button>

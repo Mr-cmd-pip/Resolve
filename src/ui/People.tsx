@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Modal } from './Dialog'
 import { Async, useAct } from './hooks'
 import { useRepo, type PersonRow } from '../data/repo'
-import { isStaff, ROLE_LABEL, ROLES } from '../domain/people'
+import { isStaff, plural, ROLE_LABEL, ROLES } from '../domain/people'
 import type { Role } from '../domain/types'
 
 /** Administrators: add people, change roles, remove, and manage groups. Group managers see the same list and can change group places. Everything is enforced by the database (migration 0012). */
@@ -29,17 +29,17 @@ export function People() {
             <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Groups</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{t.people.map((p) => {
               const me = p.id === repo.me.id
-              return (<tr key={p.id} className="border-t border-slate-200 align-top dark:border-slate-800">
-                <th scope="row" className="px-3 py-2 font-medium">{p.name}{me && <span className="ml-1 text-xs font-normal text-slate-600 dark:text-slate-400">(you)</span>}<div className="text-xs font-normal text-slate-600 dark:text-slate-400">{p.email}</div></th>
+              return (<tr key={p.id} className="border-t border-slate-200 align-middle dark:border-slate-800">
+                <th scope="row" className="px-3 py-2.5 text-sm font-medium">{p.name}{me && <span className="ml-1 text-xs font-normal text-slate-600 dark:text-slate-400">(you)</span>}<div className="text-xs font-normal text-slate-600 dark:text-slate-400">{p.email}</div></th>
                 <td className="px-3 py-2">{admin && !me
                   ? <div className="flex flex-wrap items-center gap-1"><select aria-label={`Role for ${p.name}`} className="input w-auto" value={draft[p.id] ?? p.role} disabled={busy} onChange={(e) => setDraft({ ...draft, [p.id]: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>
                     {draft[p.id] && draft[p.id] !== p.role && <><button className="btn" disabled={busy} aria-label={`Save role for ${p.name}`} onClick={async () => { fresh(); await run(() => repo.setMemberRole(p.id, draft[p.id])); setDraft(({ [p.id]: _gone, ...rest }) => rest) }}>Save role</button>
                       <button className="btn-ghost" aria-label={`Discard role change for ${p.name}`} onClick={() => setDraft(({ [p.id]: _gone, ...rest }) => rest)}>Discard</button></>}</div>
                   : ROLE_LABEL[p.role]}</td>
                 <td className="px-3 py-2">{p.groupIds.length ? p.groupIds.map((g) => gname.get(g) ?? '—').join(', ') : <span className="text-slate-600 dark:text-slate-400">{isStaff(p.role) ? 'None' : 'Not applicable'}</span>}</td>
-                <td className="flex flex-wrap justify-end gap-1 px-3 py-2">
+                <td className="px-3 py-2"><div className="flex flex-wrap justify-end gap-1">
                   {isStaff(p.role) && <button className="btn-ghost" aria-label={`Groups for ${p.name}`} onClick={() => { fresh(); setGroupsFor(p.id) }}>Groups</button>}
-                  {admin && !me && <button className="btn-ghost" aria-label={`Remove ${p.name}`} onClick={() => { fresh(); setRemoving(p) }}>Remove</button>}</td>
+                  {admin && !me && <button className="btn-ghost" aria-label={`Remove ${p.name}`} onClick={() => { fresh(); setRemoving(p) }}>Remove</button>}</div></td>
               </tr>)
             })}</tbody></table></div>
 
@@ -48,7 +48,7 @@ export function People() {
             {t.groups.length === 0 ? <p className="text-sm text-slate-600 dark:text-slate-400">No groups yet.{admin ? ' Create one so incidents can be routed to a team.' : ''}</p> :
               <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">{t.groups.map((g) => (
                 <li key={g.id} className="flex items-center gap-2 py-1.5"><span className="font-medium">{g.name}</span>
-                  <span className="text-slate-600 dark:text-slate-400">{t.people.filter((p) => p.groupIds.includes(g.id)).length} members</span>
+                  <span className="text-slate-600 dark:text-slate-400">{plural(t.people.filter((p) => p.groupIds.includes(g.id)).length, 'member')}</span>
                   {admin && <button className="btn-ghost ml-auto" aria-label={`Rename ${g.name}`} onClick={() => { fresh(); setGroup({ id: g.id, name: g.name }) }}>Rename</button>}</li>))}</ul>}
           </section>
 
